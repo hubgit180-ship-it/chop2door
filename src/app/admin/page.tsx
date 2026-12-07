@@ -181,6 +181,7 @@ export default function AdminDashboard() {
 
   const [variantPriceEdits, setVariantPriceEdits] = useState<Record<number, string>>({});
   const [savingProductId, setSavingProductId] = useState<number | null>(null);
+  const [deletingProductId, setDeletingProductId] = useState<number | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
 
   const [showAddProductForm, setShowAddProductForm] = useState(false);
@@ -1059,6 +1060,11 @@ export default function AdminDashboard() {
       return;
     }
 
+    const trimmedName = newProdName.trim();
+    const hasDuplicateName = products.some(
+      (p) => p.name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+
     setCreatingProduct(true);
     setAdminNotice(null);
 
@@ -1074,7 +1080,7 @@ export default function AdminDashboard() {
     const { data: createdProd, error: prodErr } = await supabase
       .from("products")
       .insert({
-        name: newProdName.trim(),
+        name: trimmedName,
         category: newProdCategory.trim() || "General",
         varieties: varietiesArr.length > 0 ? varietiesArr : null,
         prep_services: prepArr.length > 0 ? prepArr : null,
@@ -1105,7 +1111,9 @@ export default function AdminDashboard() {
 
     setAdminNotice({
       type: "success",
-      text: `Added "${newProdName.trim()}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)})!`,
+      text: hasDuplicateName
+        ? `Added "${trimmedName}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)}). Note: a product with this name already existed—use Delete on any duplicate entry if needed.`
+        : `Added "${trimmedName}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)})!`,
     });
     setNewProdName("");
     setNewProdVarieties("");
@@ -1115,6 +1123,63 @@ export default function AdminDashboard() {
     setNewProdPrice("");
     setShowAddProductForm(false);
     await loadAllData(true);
+  };
+
+  const handleDeleteProduct = async (product: Product) => {
+    const variantCount = (product.product_variants || []).length;
+    if (
+      !window.confirm(
+        `Permanently delete "${product.name}"${
+          variantCount > 0 ? ` and its ${variantCount} measurement size(s)` : ""
+        } from the storefront?`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingProductId(product.id);
+    setAdminNotice(null);
+
+    const { error: varDelErr } = await supabase
+      .from("product_variants")
+      .delete()
+      .eq("product_id", product.id);
+
+    if (varDelErr) {
+      setDeletingProductId(null);
+      setAdminNotice({ type: "error", text: varDelErr.message });
+      return;
+    }
+
+    const { error: prodDelErr } = await supabase
+      .from("products")
+      .delete()
+      .eq("id", product.id);
+
+    setDeletingProductId(null);
+
+    if (prodDelErr) {
+      setAdminNotice({ type: "error", text: prodDelErr.message });
+      return;
+    }
+
+    setProducts((prev) => prev.filter((p) => p.id !== product.id));
+    setVariantPriceEdits((prev) => {
+      const next = { ...prev };
+      (product.product_variants || []).forEach((v) => {
+        delete next[v.id];
+      });
+      return next;
+    });
+    if (addingVariantProductId === product.id) {
+      setAddingVariantProductId(null);
+    }
+
+    setAdminNotice({
+      type: "success",
+      text: `Deleted "${product.name}" from the catalog.`,
+    });
+    setTimeout(() => setAdminNotice(null), 3500);
   };
 
   const handleAddVariantToProduct = async (productId: number) => {
@@ -2226,18 +2291,31 @@ export default function AdminDashboard() {
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={savingProductId === product.id}
-                      onClick={() => toggleProductStock(product)}
-                      className={`text-xs font-extrabold px-3 py-1.5 rounded-full transition ${
-                        product.in_stock
-                          ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                          : "bg-red-100 text-red-700 hover:bg-red-200"
-                      }`}
-                    >
-                      {product.in_stock ? "In Stock ✓" : "Out of Stock"}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={savingProductId === product.id || deletingProductId === product.id}
+                        onClick={() => toggleProductStock(product)}
+                        className={`text-xs font-extrabold px-3 py-1.5 rounded-full transition ${
+                          product.in_stock
+                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                            : "bg-red-100 text-red-700 hover:bg-red-200"
+                        }`}
+                      >
+                        {product.in_stock ? "In Stock ✓" : "Out of Stock"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={deletingProductId === product.id || savingProductId === product.id}
+                        onClick={() => handleDeleteProduct(product)}
+                        title={`Delete ${product.name}`}
+                        className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold px-2.5 py-1.5 rounded-xl transition disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{deletingProductId === product.id ? "Deleting..." : "Delete"}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
@@ -2334,7 +2412,7 @@ export default function AdminDashboard() {
 
                   <button
                     type="button"
-                    disabled={savingProductId === product.id}
+                    disabled={savingProductId === product.id || deletingProductId === product.id}
                     onClick={() => saveVariantPrices(product)}
                     className="w-full inline-flex items-center justify-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs py-2 rounded-xl transition"
                   >
