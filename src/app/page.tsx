@@ -85,7 +85,7 @@ const DELIVERY_WINDOWS = [
 
 const MOMO_NUMBER = "024 000 0000";
 const MOMO_NAME = "CHOP2DOOR CAPE COAST";
-const SUPPORT_WHATSAPP = "233240000000";
+const SUPPORT_WHATSAPP = "233547616617";
 
 export default function Chop2DoorStorefront() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -390,322 +390,373 @@ export default function Chop2DoorStorefront() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 pb-20">
-      <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-md">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="bg-amber-400 text-emerald-950 font-black text-xs px-2 py-1 rounded-lg shrink-0">
-              C2D
-            </span>
-            <div className="truncate">
-              <h1 className="font-black text-base sm:text-lg tracking-tight leading-none">
-                CHOP2DOOR
-              </h1>
-              <p className="text-[10px] text-emerald-300 font-semibold truncate">
-                Kotokuraba &amp; Abura Market → Your Doorstep
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setTrackerOpen(true);
-                setTrackError(null);
-              }}
-              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
-            >
-              <PackageCheck className="w-4 h-4 text-amber-300" />
-              <span className="hidden md:inline">Track Order</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setCompletedOrderCode(null);
-                setCartOpen(true);
-              }}
-              className="relative inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-xs px-3 py-2 rounded-xl transition shadow-xs"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span className="hidden sm:inline">Basket</span>
-              <span className="bg-emerald-950 text-amber-300 text-[11px] font-black px-1.5 py-0.2 rounded-full">
-                {totalCartCount}
+    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col justify-between">
+      <div>
+        <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-md">
+          <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="bg-amber-400 text-emerald-950 font-black text-xs px-2 py-1 rounded-lg shrink-0">
+                C2D
               </span>
-            </button>
-          </div>
-        </div>
-      </header>
+              <div className="truncate">
+                <h1 className="font-black text-base sm:text-lg tracking-tight leading-none">
+                  CHOP2DOOR
+                </h1>
+                <p className="text-[10px] text-emerald-300 font-semibold truncate">
+                  Kotokuraba &amp; Abura Market → Your Doorstep
+                </p>
+              </div>
+            </div>
 
-      <section className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 text-white px-4 py-8 sm:py-11">
-        <div className="max-w-6xl mx-auto space-y-3">
-          <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold px-3 py-1 rounded-full">
-            <Sparkles className="w-3.5 h-3.5" />
-            Same-Day Cape Coast Market Errands &amp; Milling
-          </span>
-          <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight max-w-2xl">
-            Fresh Foodstuffs Measured, Milled &amp; Delivered to Your Door.
-          </h2>
-          <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-xl">
-            Order by Olunka, Cup, Rubber, or Tuber from Kotokuraba &amp; Abura Market. We
-            hand-pick, mill your corn/beans/groundnuts fresh, and deliver straight to UCC,
-            Abura, Pedu, Elmina, and Moree.
-          </p>
-          <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold">
-            <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-amber-400" />3 Daily Delivery Slots
-            </span>
-            <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              Verified MoMo Checkout
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-        <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search maize, gari, palm oil, dried fish, groundnuts, beans, yam..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {categories.map((cat) => (
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
-                key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition ${
-                  selectedCategory === cat
-                    ? "bg-emerald-900 text-amber-300"
-                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-                }`}
+                onClick={() => {
+                  setTrackerOpen(true);
+                  setTrackError(null);
+                }}
+                className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
               >
-                {cat}
+                <PackageCheck className="w-4 h-4 text-amber-300" />
+                <span className="hidden md:inline">Track Order</span>
               </button>
-            ))}
-          </div>
-        </div>
 
-        {loading ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
-            Loading fresh Cape Coast market prices...
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
-            No foodstuffs match your search right now.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredProducts.map((product) => {
-              const sortedVariants = [...(product.product_variants || [])].sort(
-                (a, b) => a.price_ghc - b.price_ghc
-              );
-              const startingPrice = sortedVariants[0]?.price_ghc ?? 0;
-
-              return (
-                <div
-                  key={product.id}
-                  className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 hover:border-emerald-300 transition"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        {product.category && (
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                            {product.category}
-                          </span>
-                        )}
-                        <h3 className="font-extrabold text-base text-stone-900">
-                          {product.name}
-                        </h3>
-                      </div>
-
-                      <span
-                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${
-                          product.in_stock
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-700"
-                        }`}
-                      >
-                        {product.in_stock ? "In Stock" : "Out of Stock"}
-                      </span>
-                    </div>
-
-                    {product.notes && (
-                      <p className="text-xs text-stone-600 leading-relaxed">{product.notes}</p>
-                    )}
-
-                    {product.prep_services && product.prep_services.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {product.prep_services.map((prep) => (
-                          <span
-                            key={prep}
-                            className="bg-amber-50 border border-amber-200 text-amber-950 text-[10px] font-bold px-2 py-0.5 rounded"
-                          >
-                            {prep}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] text-stone-500 block">From</span>
-                      <span className="font-black text-base text-emerald-950">
-                        GH₵ {Number(startingPrice).toFixed(2)}
-                      </span>
-                      {sortedVariants[0]?.unit_label && (
-                        <span className="text-[11px] text-stone-500 ml-1">
-                          / {sortedVariants[0].unit_label}
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!product.in_stock || sortedVariants.length === 0}
-                      onClick={() => openProductModal(product)}
-                      className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 disabled:bg-stone-300 text-amber-300 disabled:text-stone-500 font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Select Size
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <section className="pt-6 space-y-4">
-          <div>
-            <h2 className="font-black text-lg sm:text-xl text-emerald-950">
-              What Cape Coast Customers Say
-            </h2>
-            <p className="text-xs text-stone-500">
-              Verified feedback from UCC students, families, and busy professionals
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-4">
-            {reviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-2"
+              <button
+                type="button"
+                onClick={() => {
+                  setCompletedOrderCode(null);
+                  setCartOpen(true);
+                }}
+                className="relative inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-xs px-3 py-2 rounded-xl transition shadow-xs"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-3.5 h-3.5 ${
-                          star <= rev.rating
-                            ? "fill-amber-400 text-amber-400"
-                            : "fill-stone-200 text-stone-300"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  {rev.order_code && (
-                    <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded">
-                      Verified {rev.order_code}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-stone-700 leading-relaxed">
-                  &ldquo;{rev.comment}&rdquo;
-                </p>
-                <p className="text-[11px] font-extrabold text-stone-900">
-                  {rev.customer_name}
-                  {rev.delivery_zone ? ` • ${rev.delivery_zone}` : ""}
-                </p>
-              </div>
-            ))}
+                <ShoppingBag className="w-4 h-4" />
+                <span className="hidden sm:inline">Basket</span>
+                <span className="bg-emerald-950 text-amber-300 text-[11px] font-black px-1.5 py-0.2 rounded-full">
+                  {totalCartCount}
+                </span>
+              </button>
+            </div>
           </div>
+        </header>
 
-          <form
-            onSubmit={handleSubmitReview}
-            className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3 text-xs"
-          >
-            <h3 className="font-extrabold text-sm text-emerald-950">
-              Ordered from CHOP2DOOR recently? Share your experience
-            </h3>
-            {reviewSubmitted && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold p-3 rounded-xl">
-                Thank you! Your review has been posted.
+        <section className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 text-white px-4 py-8 sm:py-11">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-7 space-y-3">
+              <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold px-3 py-1 rounded-full">
+                <Sparkles className="w-3.5 h-3.5" />
+                Same-Day Cape Coast Market Errands &amp; Milling
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
+                Fresh Foodstuffs Measured, Milled &amp; Delivered to Your Door.
+              </h2>
+              <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-xl">
+                Order by Olunka, Cup, Rubber, or Tuber from Kotokuraba &amp; Abura Market. We
+                hand-pick, mill your corn/beans/groundnuts fresh, and deliver straight to UCC,
+                Abura, Pedu, Elmina, and Moree.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold">
+                <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-amber-400" />3 Daily Delivery Slots
+                </span>
+                <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                  Verified MoMo Checkout
+                </span>
               </div>
-            )}
-            <div className="grid sm:grid-cols-3 gap-3">
+            </div>
+
+            <div className="lg:col-span-5 bg-emerald-900/90 border border-emerald-500/50 rounded-2xl p-5 shadow-xl space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 bg-emerald-800 text-amber-300 font-extrabold text-[11px] px-2.5 py-1 rounded-lg">
+                  <Navigation className="w-3.5 h-3.5" />
+                  Cape Coast Dispatch Desk
+                </span>
+                <span className="text-emerald-200 font-bold">Mon – Sat</span>
+              </div>
+              <h3 className="font-black text-base text-white">
+                Skip the Market Heat &amp; Crowds
+              </h3>
+              <p className="text-emerald-100 leading-relaxed">
+                Tell us your exact Olunka, Cup, or Rubber size, choose your milling style, and
+                pin your hostel, hall, or house location. Our dispatch riders deliver straight to
+                your door.
+              </p>
+              <div className="pt-2 border-t border-emerald-700/70 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">
+                    Need Quick Help?
+                  </p>
+                  <p className="font-black text-sm text-amber-300">0547616617</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompletedOrderCode(null);
+                    setCartOpen(true);
+                  }}
+                  className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-xs px-3.5 py-2 rounded-xl transition"
+                >
+                  Open Basket ({totalCartCount})
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+          <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                required
-                placeholder="Your Name *"
-                value={reviewName}
-                onChange={(e) => setReviewName(e.target.value)}
-                className="border border-stone-300 rounded-xl px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Area (e.g. UCC Valco, Abura)"
-                value={reviewZone}
-                onChange={(e) => setReviewZone(e.target.value)}
-                className="border border-stone-300 rounded-xl px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Order Code (Optional, e.g. C2D-1234)"
-                value={reviewOrderCode}
-                onChange={(e) => setReviewOrderCode(e.target.value)}
-                className="border border-stone-300 rounded-xl px-3 py-2"
+                placeholder="Search maize, gari, palm oil, dried fish, groundnuts, beans, yam..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-stone-700">Rating:</span>
-              {[1, 2, 3, 4, 5].map((star) => (
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {categories.map((cat) => (
                 <button
-                  key={star}
+                  key={cat}
                   type="button"
-                  onClick={() => setReviewRating(star)}
-                  className="p-0.5"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition ${
+                    selectedCategory === cat
+                      ? "bg-emerald-900 text-amber-300"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  }`}
                 >
-                  <Star
-                    className={`w-5 h-5 ${
-                      star <= reviewRating
-                        ? "fill-amber-400 text-amber-400"
-                        : "fill-stone-200 text-stone-300"
-                    }`}
-                  />
+                  {cat}
                 </button>
               ))}
             </div>
-            <textarea
-              required
-              rows={2}
-              placeholder="Write your comment about freshness, milling, or delivery..."
-              value={reviewComment}
-              onChange={(e) => setReviewComment(e.target.value)}
-              className="w-full border border-stone-300 rounded-xl px-3 py-2"
-            />
-            <button
-              type="submit"
-              disabled={submittingReview}
-              className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl transition"
+          </div>
+
+          {loading ? (
+            <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
+              Loading fresh Cape Coast market prices...
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
+              No foodstuffs match your search right now.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredProducts.map((product) => {
+                const sortedVariants = [...(product.product_variants || [])].sort(
+                  (a, b) => a.price_ghc - b.price_ghc
+                );
+                const startingPrice = sortedVariants[0]?.price_ghc ?? 0;
+
+                return (
+                  <div
+                    key={product.id}
+                    className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 hover:border-emerald-300 transition"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          {product.category && (
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                              {product.category}
+                            </span>
+                          )}
+                          <h3 className="font-extrabold text-base text-stone-900">
+                            {product.name}
+                          </h3>
+                        </div>
+
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${
+                            product.in_stock
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {product.in_stock ? "In Stock" : "Out of Stock"}
+                        </span>
+                      </div>
+
+                      {product.notes && (
+                        <p className="text-xs text-stone-600 leading-relaxed">{product.notes}</p>
+                      )}
+
+                      {product.prep_services && product.prep_services.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {product.prep_services.map((prep) => (
+                            <span
+                              key={prep}
+                              className="bg-amber-50 border border-amber-200 text-amber-950 text-[10px] font-bold px-2 py-0.5 rounded"
+                            >
+                              {prep}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] text-stone-500 block">From</span>
+                        <span className="font-black text-base text-emerald-950">
+                          GH₵ {Number(startingPrice).toFixed(2)}
+                        </span>
+                        {sortedVariants[0]?.unit_label && (
+                          <span className="text-[11px] text-stone-500 ml-1">
+                            / {sortedVariants[0].unit_label}
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!product.in_stock || sortedVariants.length === 0}
+                        onClick={() => openProductModal(product)}
+                        className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 disabled:bg-stone-300 text-amber-300 disabled:text-stone-500 font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Select Size
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <section className="pt-6 space-y-4">
+            <div>
+              <h2 className="font-black text-lg sm:text-xl text-emerald-950">
+                What Cape Coast Customers Say
+              </h2>
+              <p className="text-xs text-stone-500">
+                Verified feedback from UCC students, families, and busy professionals
+              </p>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              {reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`w-3.5 h-3.5 ${
+                            star <= rev.rating
+                              ? "fill-amber-400 text-amber-400"
+                              : "fill-stone-200 text-stone-300"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    {rev.order_code && (
+                      <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded">
+                        Verified {rev.order_code}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-stone-700 leading-relaxed">
+                    &ldquo;{rev.comment}&rdquo;
+                  </p>
+                  <p className="text-[11px] font-extrabold text-stone-900">
+                    {rev.customer_name}
+                    {rev.delivery_zone ? ` • ${rev.delivery_zone}` : ""}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <form
+              onSubmit={handleSubmitReview}
+              className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3 text-xs"
             >
-              {submittingReview ? "Submitting..." : "Post Review"}
-            </button>
-          </form>
-        </section>
-      </main>
+              <h3 className="font-extrabold text-sm text-emerald-950">
+                Ordered from CHOP2DOOR recently? Share your experience
+              </h3>
+              {reviewSubmitted && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold p-3 rounded-xl">
+                  Thank you! Your review has been posted.
+                </div>
+              )}
+              <div className="grid sm:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Your Name *"
+                  value={reviewName}
+                  onChange={(e) => setReviewName(e.target.value)}
+                  className="border border-stone-300 rounded-xl px-3 py-2"
+                />
+                <input
+                  type="text"
+                  placeholder="Area (e.g. UCC Valco, Abura)"
+                  value={reviewZone}
+                  onChange={(e) => setReviewZone(e.target.value)}
+                  className="border border-stone-300 rounded-xl px-3 py-2"
+                />
+                <input
+                  type="text"
+                  placeholder="Order Code (Optional, e.g. C2D-1234)"
+                  value={reviewOrderCode}
+                  onChange={(e) => setReviewOrderCode(e.target.value)}
+                  className="border border-stone-300 rounded-xl px-3 py-2"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-stone-700">Rating:</span>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className="p-0.5"
+                  >
+                    <Star
+                      className={`w-5 h-5 ${
+                        star <= reviewRating
+                          ? "fill-amber-400 text-amber-400"
+                          : "fill-stone-200 text-stone-300"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <textarea
+                required
+                rows={2}
+                placeholder="Write your comment about freshness, milling, or delivery..."
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                className="w-full border border-stone-300 rounded-xl px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl transition"
+              >
+                {submittingReview ? "Submitting..." : "Post Review"}
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+
+      <footer className="bg-emerald-950 text-emerald-200 border-t border-emerald-900 mt-10">
+        <div className="max-w-6xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-center sm:text-left">
+          <p className="font-semibold">
+            &copy; {new Date().getFullYear()} CHOP2DOOR. All rights reserved.
+          </p>
+          <p className="font-extrabold text-amber-300">
+            Created by Jamiltech &bull; 0547616617
+          </p>
+        </div>
+      </footer>
 
       {activeProduct && (
         <div
