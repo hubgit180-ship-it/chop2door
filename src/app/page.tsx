@@ -17,6 +17,7 @@ import {
   PackageCheck,
   MessageCircle,
   Star,
+  Upload,
 } from "lucide-react";
 
 type Variant = {
@@ -108,7 +109,8 @@ export default function Chop2DoorStorefront() {
   const [deliveryZone, setDeliveryZone] = useState(CAPE_COAST_ZONES[0].label);
   const [landmark, setLandmark] = useState("");
   const [deliveryWindow, setDeliveryWindow] = useState(DELIVERY_WINDOWS[0]);
-  const [momoTxnId, setMomoTxnId] = useState("");
+  const [momoScreenshotFile, setMomoScreenshotFile] = useState<File | null>(null);
+  const [momoScreenshotPreview, setMomoScreenshotPreview] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locatingGps, setLocatingGps] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
@@ -265,6 +267,33 @@ export default function Chop2DoorStorefront() {
     );
   };
 
+  const handleScreenshotChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) {
+      setMomoScreenshotFile(null);
+      setMomoScreenshotPreview(null);
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setCheckoutError("Please upload a valid image screenshot (JPG, PNG, or WebP).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCheckoutError("Screenshot must be under 5MB.");
+      return;
+    }
+    setCheckoutError(null);
+    setMomoScreenshotFile(file);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setMomoScreenshotPreview(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError(null);
@@ -277,10 +306,34 @@ export default function Chop2DoorStorefront() {
       setCheckoutError("Please enter your full name and phone/WhatsApp number.");
       return;
     }
+    if (!momoScreenshotFile) {
+      setCheckoutError("Please upload your MTN MoMo payment screenshot before confirming.");
+      return;
+    }
 
     setSubmittingOrder(true);
     const randomNum = Math.floor(1000 + Math.random() * 9000);
     const orderCode = `C2D-${randomNum}`;
+
+    let receiptUrl: string | null = momoScreenshotPreview;
+    const ext = momoScreenshotFile.name.split(".").pop() || "jpg";
+    const filePath = `${orderCode}-${Date.now()}.${ext}`;
+
+    const { error: uploadErr } = await supabase.storage
+      .from("momo-receipts")
+      .upload(filePath, momoScreenshotFile, {
+        contentType: momoScreenshotFile.type,
+        upsert: false,
+      });
+
+    if (!uploadErr) {
+      const { data: pubData } = supabase.storage
+        .from("momo-receipts")
+        .getPublicUrl(filePath);
+      if (pubData?.publicUrl) {
+        receiptUrl = pubData.publicUrl;
+      }
+    }
 
     const summaryWithRider = [
       ...cart.map((c) => ({
@@ -314,7 +367,7 @@ export default function Chop2DoorStorefront() {
       subtotal_ghc: grandTotal,
       rider_fee_ghc: deliveryFee,
       status: "Awaiting MoMo Verification",
-      momo_transaction_id: momoTxnId.trim() || null,
+      momo_receipt_url: receiptUrl,
       payment_confirmed: false,
       latitude: coords?.lat ?? null,
       longitude: coords?.lng ?? null,
@@ -330,7 +383,8 @@ export default function Chop2DoorStorefront() {
 
     setCompletedOrderCode(orderCode);
     setCart([]);
-    setMomoTxnId("");
+    setMomoScreenshotFile(null);
+    setMomoScreenshotPreview(null);
   };
 
   const handleTrackOrder = async (e: React.FormEvent) => {
@@ -1099,22 +1153,54 @@ export default function Chop2DoorStorefront() {
                           : "Attach Live GPS Pin for Rider (Optional)"}
                       </button>
 
-                      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2">
+                      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2.5">
                         <p className="font-extrabold text-amber-950">
                           MTN MoMo Payment Instructions
                         </p>
                         <p className="text-stone-700">
                           Send <strong>GH₵ {grandTotal.toFixed(2)}</strong> to{" "}
-                          <strong>{MOMO_NUMBER}</strong> ({MOMO_NAME}) and enter your Transaction
-                          ID below:
+                          <strong>{MOMO_NUMBER}</strong> ({MOMO_NAME}) and upload your MoMo
+                          payment screenshot below:
                         </p>
-                        <input
-                          type="text"
-                          placeholder="Enter 11-digit MoMo Transaction ID (optional)"
-                          value={momoTxnId}
-                          onChange={(e) => setMomoTxnId(e.target.value)}
-                          className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2 font-bold"
-                        />
+
+                        <label className="w-full flex flex-col items-center justify-center gap-1.5 bg-white hover:bg-amber-100/50 border-2 border-dashed border-amber-400 rounded-xl p-3.5 cursor-pointer transition text-center">
+                          <Upload className="w-5 h-5 text-emerald-800" />
+                          <span className="font-extrabold text-emerald-950">
+                            {momoScreenshotFile
+                              ? `Selected: ${momoScreenshotFile.name}`
+                              : "Upload MoMo Payment Screenshot (Required) *"}
+                          </span>
+                          <span className="text-[11px] text-stone-500">
+                            JPG, PNG, or WebP up to 5MB
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            required
+                            onChange={handleScreenshotChange}
+                            className="hidden"
+                          />
+                        </label>
+
+                        {momoScreenshotPreview && (
+                          <div className="relative rounded-xl overflow-hidden border border-amber-300 bg-white p-1.5">
+                            <img
+                              src={momoScreenshotPreview}
+                              alt="MoMo payment screenshot preview"
+                              className="w-full max-h-40 object-contain rounded-lg"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMomoScreenshotFile(null);
+                                setMomoScreenshotPreview(null);
+                              }}
+                              className="mt-1.5 w-full text-[11px] font-bold text-red-600 hover:underline"
+                            >
+                              Remove Screenshot
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-1.5">
@@ -1134,11 +1220,11 @@ export default function Chop2DoorStorefront() {
 
                       <button
                         type="submit"
-                        disabled={submittingOrder}
+                        disabled={submittingOrder || !momoScreenshotFile}
                         className="w-full bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 text-amber-300 font-black text-sm py-3.5 rounded-xl transition"
                       >
                         {submittingOrder
-                          ? "Submitting Order..."
+                          ? "Uploading Receipt & Submitting..."
                           : `Confirm Order • GH₵ ${grandTotal.toFixed(2)}`}
                       </button>
                     </form>
