@@ -7,8 +7,6 @@ import {
   Search,
   Sparkles,
   ArrowRight,
-  MapPin,
-  Clock,
   CheckCircle2,
   Plus,
   Minus,
@@ -17,11 +15,10 @@ import {
   Upload,
   Navigation,
   Star,
-  Phone,
   MessageCircle,
-  ShieldCheck,
-  Package,
-  AlertCircle,
+  Printer,
+  Download,
+  Receipt,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -72,37 +69,47 @@ type CustomerReview = {
   created_at: string;
 };
 
+type OrderSummaryLine = {
+  productName: string;
+  variety?: string;
+  prepService?: string;
+  unitLabel: string;
+  priceGhc: number;
+  quantity: number;
+};
+
 type TrackedOrder = {
   order_code: string;
   customer_name: string;
+  customer_phone: string;
   delivery_zone: string;
+  landmark: string | null;
   delivery_window: string;
   subtotal_ghc: number;
+  rider_fee_ghc?: number | null;
   status: string;
+  momo_transaction_id: string | null;
   payment_confirmed: boolean;
   created_at: string;
-  items_summary: Array<{
-    productName: string;
-    variety?: string;
-    prepService?: string;
-    unitLabel: string;
-    priceGhc: number;
-    quantity: number;
-  }> | null;
+  items_summary: OrderSummaryLine[] | null;
 };
 
 const CAPE_COAST_ZONES = [
-  { label: "UCC Campus & Diaspora (GH₵ 10)", fee: 10 },
-  { label: "Abura / Kotokuraba / Tantri (GH₵ 10)", fee: 10 },
-  { label: "Pedu / Ola / Adisadel (GH₵ 12)", fee: 12 },
-  { label: "Kakumdo / Apewosika / Kwasipra (GH₵ 12)", fee: 12 },
-  { label: "Effutu / Nkanfoa / Brimsu (GH₵ 15)", fee: 15 },
-  { label: "Elmina / Moree / Biriwa (GH₵ 20)", fee: 20 },
+  { name: "Abura", label: "Abura (GH₵ 10)", fee: 10 },
+  { name: "Kakumdo", label: "Kakumdo (GH₵ 10)", fee: 10 },
+  { name: "Esuekyir", label: "Esuekyir (GH₵ 10)", fee: 10 },
+  { name: "Ankaful", label: "Ankaful (GH₵ 15)", fee: 15 },
+  { name: "C/poly areas", label: "C/poly areas (GH₵ 15)", fee: 15 },
+  { name: "Kotokuraba", label: "Kotokuraba (GH₵ 15)", fee: 15 },
+  { name: "UCC", label: "UCC (GH₵ 20)", fee: 20 },
+  { name: "Science", label: "Science (GH₵ 20)", fee: 20 },
+  { name: "Effutu", label: "Effutu (GH₵ 20)", fee: 20 },
 ];
 
 const DELIVERY_WINDOWS = [
-  "Evening Slot (4:00 PM – 6:00 PM)",
-  "Late Evening Slot (6:00 PM – 8:00 PM)",
+  "Morning Slot (10:00 AM – 1:00 PM)",
+  "Afternoon Slot (1:00 PM – 4:00 PM)",
+  "Evening Slot (4:00 PM – 7:00 PM)",
 ];
 
 function toGhanaIntlPhone(raw: string) {
@@ -143,12 +150,11 @@ export default function CustomerStorefront() {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [placedOrderSuccess, setPlacedOrderSuccess] = useState<{
-    code: string;
-    total: number;
+    order: TrackedOrder;
     waUrl: string;
   } | null>(null);
 
-  // Order Tracker Modal
+  // Order Tracker & Receipt Generator Modal
   const [trackModalOpen, setTrackModalOpen] = useState(false);
   const [trackCodeInput, setTrackCodeInput] = useState("");
   const [trackingBusy, setTrackingBusy] = useState(false);
@@ -157,7 +163,7 @@ export default function CustomerStorefront() {
 
   // Customer Review Submission
   const [reviewName, setReviewName] = useState("");
-  const [reviewZone, setReviewZone] = useState("UCC Campus");
+  const [reviewZone, setReviewZone] = useState("UCC");
   const [reviewOrderCode, setReviewOrderCode] = useState("");
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
@@ -350,7 +356,7 @@ export default function CustomerStorefront() {
       ? `https://www.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng}`
       : null;
 
-    const fullItemsSummary = [
+    const fullItemsSummary: OrderSummaryLine[] = [
       ...cart.map((c) => ({
         productName: c.productName,
         variety: c.variety || undefined,
@@ -361,11 +367,13 @@ export default function CustomerStorefront() {
       })),
       {
         productName: "Rider Delivery Fee",
-        unitLabel: selectedZoneObj.label.split("(")[0].trim(),
+        unitLabel: selectedZoneObj.name,
         priceGhc: selectedZoneObj.fee,
         quantity: 1,
       },
     ];
+
+    const createdAtIso = new Date().toISOString();
 
     const { error: insertErr } = await supabase.from("orders").insert({
       order_code: orderCode,
@@ -417,7 +425,23 @@ export default function CustomerStorefront() {
       waMsg
     )}`;
 
-    setPlacedOrderSuccess({ code: orderCode, total: grandTotal, waUrl });
+    const createdOrderObj: TrackedOrder = {
+      order_code: orderCode,
+      customer_name: customerName.trim(),
+      customer_phone: customerPhone.trim(),
+      delivery_zone: deliveryZone,
+      landmark: landmark.trim() || null,
+      delivery_window: deliveryWindow,
+      subtotal_ghc: grandTotal,
+      rider_fee_ghc: selectedZoneObj.fee,
+      status: "Awaiting MoMo Verification",
+      momo_transaction_id: momoTxnId.trim() || null,
+      payment_confirmed: false,
+      created_at: createdAtIso,
+      items_summary: fullItemsSummary,
+    };
+
+    setPlacedOrderSuccess({ order: createdOrderObj, waUrl });
     setCart([]);
     setMomoTxnId("");
     setReceiptFile(null);
@@ -435,7 +459,7 @@ export default function CustomerStorefront() {
     const { data, error } = await supabase
       .from("orders")
       .select(
-        "order_code, customer_name, delivery_zone, delivery_window, subtotal_ghc, status, payment_confirmed, created_at, items_summary"
+        "order_code, customer_name, customer_phone, delivery_zone, landmark, delivery_window, subtotal_ghc, rider_fee_ghc, status, momo_transaction_id, payment_confirmed, created_at, items_summary"
       )
       .eq("order_code", code)
       .maybeSingle();
@@ -452,6 +476,144 @@ export default function CustomerStorefront() {
     }
 
     setTrackedOrder(data as TrackedOrder);
+  };
+
+  const handlePrintCustomerReceipt = (order: TrackedOrder) => {
+    const receiptWin = window.open("", "_blank", "width=520,height=780");
+    if (!receiptWin) {
+      window.print();
+      return;
+    }
+
+    const lines = order.items_summary || [];
+    const itemsRowsHtml = lines
+      .map(
+        (item) => `
+        <tr>
+          <td style="padding:7px 4px;border-bottom:1px dashed #d6d3d1;">
+            <strong>${item.quantity} × ${item.productName}</strong>
+            <div style="font-size:11px;color:#57534e;">
+              ${[item.variety, item.prepService, item.unitLabel].filter(Boolean).join(" • ")}
+            </div>
+          </td>
+          <td style="padding:7px 4px;border-bottom:1px dashed #d6d3d1;text-align:right;font-weight:700;white-space:nowrap;">
+            GH₵ ${(Number(item.priceGhc) * Number(item.quantity)).toFixed(2)}
+          </td>
+        </tr>`
+      )
+      .join("");
+
+    receiptWin.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>CHOP2DOOR Receipt - ${order.order_code}</title>
+        </head>
+        <body style="font-family:'Segoe UI',Arial,sans-serif;background:#f5f5f4;padding:20px;color:#1c1917;">
+          <div style="max-width:420px;margin:0 auto;background:#ffffff;border:1px solid #d6d3d1;border-radius:14px;padding:22px;">
+            <div style="text-align:center;border-bottom:2px solid #064e3b;padding-bottom:12px;margin-bottom:14px;">
+              <div style="display:inline-block;background:#064e3b;color:#fbbf24;font-weight:900;font-size:12px;padding:3px 10px;border-radius:999px;letter-spacing:1px;">
+                OFFICIAL CUSTOMER RECEIPT
+              </div>
+              <h1 style="margin:8px 0 2px;font-size:22px;color:#064e3b;">CHOP2DOOR</h1>
+              <p style="margin:0;font-size:11px;color:#57534e;">Fresh Market Foodstuffs &amp; Milling • Cape Coast, Ghana</p>
+              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM</p>
+            </div>
+
+            <div style="background:#f5f5f4;border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:14px;line-height:1.6;">
+              <div><strong>Receipt / Order No:</strong> ${order.order_code}</div>
+              <div><strong>Date:</strong> ${new Date(order.created_at).toLocaleString("en-GH", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}</div>
+              <div><strong>Customer:</strong> ${order.customer_name}${
+      order.customer_phone ? ` (${order.customer_phone})` : ""
+    }</div>
+              <div><strong>Delivery Area:</strong> ${order.delivery_zone}</div>
+              <div><strong>Delivery Window:</strong> ${order.delivery_window}</div>
+              ${order.landmark ? `<div><strong>Landmark:</strong> ${order.landmark}</div>` : ""}
+              ${
+                order.momo_transaction_id
+                  ? `<div><strong>MoMo Txn ID:</strong> ${order.momo_transaction_id}</div>`
+                  : ""
+              }
+              <div><strong>Payment Status:</strong> ${
+                order.payment_confirmed ? "VERIFIED PAID ✓" : "Awaiting MoMo Verification"
+              }</div>
+              <div><strong>Order Status:</strong> ${order.status}</div>
+            </div>
+
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead>
+                <tr style="border-bottom:1px solid #064e3b;color:#064e3b;text-align:left;">
+                  <th style="padding:5px 4px;">Item &amp; Prep</th>
+                  <th style="padding:5px 4px;text-align:right;">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsRowsHtml}
+              </tbody>
+            </table>
+
+            <div style="margin-top:14px;padding-top:10px;border-top:2px solid #064e3b;display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:900;color:#064e3b;">
+              <span>GRAND TOTAL</span>
+              <span>GH₵ ${Number(order.subtotal_ghc).toFixed(2)}</span>
+            </div>
+
+            <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#78716c;">
+              Thank you for shopping with CHOP2DOOR Cape Coast!<br/>
+              Support / WhatsApp: ${MOMO_NUMBER}
+            </p>
+          </div>
+          <script>window.onload = function() { window.print(); }</script>
+        </body>
+      </html>
+    `);
+    receiptWin.document.close();
+  };
+
+  const handleDownloadTextReceipt = (order: TrackedOrder) => {
+    const lines = (order.items_summary || []).map(
+      (i) =>
+        `  - ${i.quantity}x ${i.productName}${i.variety ? ` (${i.variety})` : ""}${
+          i.prepService ? ` [${i.prepService}]` : ""
+        } (${i.unitLabel}): GHC ${(Number(i.priceGhc) * Number(i.quantity)).toFixed(2)}`
+    );
+
+    const content = [
+      "==========================================",
+      "         CHOP2DOOR CAPE COAST",
+      "       OFFICIAL CUSTOMER RECEIPT",
+      "==========================================",
+      `Order Number   : ${order.order_code}`,
+      `Date           : ${new Date(order.created_at).toLocaleString("en-GH")}`,
+      `Customer       : ${order.customer_name}`,
+      order.customer_phone ? `Phone          : ${order.customer_phone}` : null,
+      `Delivery Area  : ${order.delivery_zone}`,
+      `Delivery Slot  : ${order.delivery_window}`,
+      order.landmark ? `Landmark       : ${order.landmark}` : null,
+      order.momo_transaction_id ? `MoMo Txn ID    : ${order.momo_transaction_id}` : null,
+      `Payment Status : ${order.payment_confirmed ? "VERIFIED PAID" : "Awaiting Verification"}`,
+      `Order Status   : ${order.status}`,
+      "------------------------------------------",
+      "ITEMS:",
+      ...lines,
+      "------------------------------------------",
+      `GRAND TOTAL    : GHC ${Number(order.subtotal_ghc).toFixed(2)}`,
+      "==========================================",
+      "Deliveries Daily: 10:00 AM - 7:00 PM",
+      `WhatsApp / MoMo : ${MOMO_NUMBER}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CHOP2DOOR-Receipt-${order.order_code}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -505,7 +667,7 @@ export default function CustomerStorefront() {
           <span>🌾 Fresh from Kotokuraba &amp; Abura Markets</span>
           <span className="hidden sm:inline">•</span>
           <span>
-            ⚡ Same-Day Milling &amp; Evening Doorstep Delivery (4 PM – 8 PM) across Cape Coast
+            ⚡ Same-Day Milling &amp; Doorstep Delivery (10:00 AM – 7:00 PM) across Cape Coast
           </span>
         </span>
       </div>
@@ -541,8 +703,8 @@ export default function CustomerStorefront() {
               }}
               className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
             >
-              <Search className="w-3.5 h-3.5 text-amber-400" />
-              <span>Track Order</span>
+              <Receipt className="w-3.5 h-3.5 text-amber-400" />
+              <span>Track / Receipt</span>
             </button>
 
             <button
@@ -582,13 +744,13 @@ export default function CustomerStorefront() {
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-yellow-400">
                 Clean Corn &amp; Millet Milling
               </span>{" "}
-              Delivered After Work.
+              Delivered to Your Door.
             </h1>
 
             <p className="text-xs sm:text-sm text-emerald-100/90 max-w-xl leading-relaxed">
               Order hand-sorted grains, beans, gari, tubers, dried fish, and palm oil from
               Kotokuraba &amp; Abura markets—cleaned, milled to your texture, and delivered
-              straight to <strong>UCC, Abura, Kakumdo, Effutu &amp; Cape Coast</strong>.
+              between <strong>10:00 AM and 7:00 PM</strong> across Cape Coast &amp; neighboring towns.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -608,25 +770,20 @@ export default function CustomerStorefront() {
                 }}
                 className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-xs sm:text-sm px-4 py-3 rounded-xl transition"
               >
-                <span>Track Existing Order</span>
+                <Receipt className="w-4 h-4 text-amber-300" />
+                <span>Track Order / Generate Receipt</span>
               </button>
             </div>
 
+            {/* Neighboring Towns & Delivery Fees Pills */}
             <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-emerald-300 font-bold mr-1">Delivery Zones:</span>
-              {[
-                "UCC Campus & Diaspora",
-                "Abura",
-                "Kakumdo",
-                "Effutu",
-                "Pedu / Ola",
-                "Kotokuraba",
-              ].map((zone) => (
+              <span className="text-emerald-300 font-bold mr-1">Delivery Rates:</span>
+              {CAPE_COAST_ZONES.map((zone) => (
                 <span
-                  key={zone}
+                  key={zone.name}
                   className="bg-emerald-950/70 border border-emerald-700/70 text-emerald-100 px-2.5 py-0.5 rounded-full font-semibold"
                 >
-                  {zone}
+                  {zone.name} • GH₵ {zone.fee}
                 </span>
               ))}
             </div>
@@ -638,10 +795,10 @@ export default function CustomerStorefront() {
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-                    Today&apos;s Market Window
+                    Daily Delivery Hours
                   </span>
                   <h2 className="font-black text-base text-white">
-                    4:00 PM – 8:00 PM Drop-off
+                    10:00 AM – 7:00 PM Drop-off
                   </h2>
                 </div>
                 <span className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
@@ -663,15 +820,15 @@ export default function CustomerStorefront() {
                   </p>
                 </div>
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
-                  <p className="font-black text-amber-300 text-sm">MoMo Verified</p>
+                  <p className="font-black text-amber-300 text-sm">Instant Receipt</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    Fast MTN / Telecel MoMo with instant receipt upload
+                    Generate &amp; print your receipt anytime with your order code
                   </p>
                 </div>
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
-                  <p className="font-black text-amber-300 text-sm">GPS Doorstep</p>
+                  <p className="font-black text-amber-300 text-sm">9 Delivery Towns</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    Pin your hostel or house landmark for riders
+                    UCC, Science, Abura, Kakumdo, Esuekyir, Ankaful, Effutu, C/poly &amp; Kotokuraba
                   </p>
                 </div>
               </div>
@@ -788,7 +945,8 @@ export default function CustomerStorefront() {
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {product.varieties.map((v) => {
-                            const selected = (selectedVarieties[product.id] || product.varieties![0]) === v;
+                            const selected =
+                              (selectedVarieties[product.id] || product.varieties![0]) === v;
                             return (
                               <button
                                 key={v}
@@ -988,7 +1146,7 @@ export default function CustomerStorefront() {
               />
               <input
                 type="text"
-                placeholder="Area (e.g. UCC, Abura)"
+                placeholder="Area (e.g. UCC, Abura, Kakumdo)"
                 value={reviewZone}
                 onChange={(e) => setReviewZone(e.target.value)}
                 className="bg-white border border-stone-300 rounded-xl px-3 py-2.5"
@@ -1057,7 +1215,7 @@ export default function CustomerStorefront() {
               </span>
             </div>
             <p className="text-emerald-300/80">
-              Fresh foodstuffs &amp; hygienic milling delivered daily (4 PM – 8 PM).
+              Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM).
             </p>
           </div>
 
@@ -1105,14 +1263,35 @@ export default function CustomerStorefront() {
                   <CheckCircle2 className="w-10 h-10 text-emerald-700 mx-auto" />
                   <h3 className="font-black text-lg text-emerald-950">Order Placed!</h3>
                   <p className="text-xs text-stone-700">
-                    Save your Order Tracking Code:
+                    Save your Order Number to track status or regenerate your receipt anytime:
                   </p>
                   <div className="bg-white border border-emerald-300 rounded-xl py-2.5 px-4 font-black text-xl text-emerald-900 tracking-wider">
-                    {placedOrderSuccess.code}
+                    {placedOrderSuccess.order.order_code}
                   </div>
                   <p className="text-xs text-stone-600">
-                    Total: <strong>GH₵ {placedOrderSuccess.total.toFixed(2)}</strong>
+                    Total: <strong>GH₵ {placedOrderSuccess.order.subtotal_ghc.toFixed(2)}</strong>
                   </p>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handlePrintCustomerReceipt(placedOrderSuccess.order)}
+                      className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-900 font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-emerald-800" />
+                      Print / PDF Receipt
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadTextReceipt(placedOrderSuccess.order)}
+                      className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-900 font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-800" />
+                      Download Receipt
+                    </button>
+                  </div>
+
                   <a
                     href={placedOrderSuccess.waUrl}
                     target="_blank"
@@ -1208,7 +1387,7 @@ export default function CustomerStorefront() {
 
                     <div>
                       <label className="block font-bold text-stone-700 mb-1">
-                        Cape Coast Delivery Zone *
+                        Delivery Town / Area *
                       </label>
                       <select
                         value={deliveryZone}
@@ -1225,7 +1404,7 @@ export default function CustomerStorefront() {
 
                     <div>
                       <label className="block font-bold text-stone-700 mb-1">
-                        Delivery Time Slot *
+                        Delivery Time Slot (10:00 AM – 7:00 PM) *
                       </label>
                       <select
                         value={deliveryWindow}
@@ -1305,7 +1484,7 @@ export default function CustomerStorefront() {
                         <strong>GH₵ {itemsSubtotal.toFixed(2)}</strong>
                       </div>
                       <div className="flex justify-between">
-                        <span>Rider Delivery Fee:</span>
+                        <span>Delivery ({selectedZoneObj.name}):</span>
                         <strong>GH₵ {selectedZoneObj.fee.toFixed(2)}</strong>
                       </div>
                       <div className="flex justify-between text-sm font-black text-emerald-950 pt-1 border-t border-stone-200">
@@ -1333,7 +1512,7 @@ export default function CustomerStorefront() {
         </div>
       )}
 
-      {/* Track Order Modal */}
+      {/* Track Order & Customer Receipt Generator Modal */}
       {trackModalOpen && (
         <div
           onClick={() => setTrackModalOpen(false)}
@@ -1341,12 +1520,12 @@ export default function CustomerStorefront() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
+            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
           >
-            <div className="px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between">
+            <div className="px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between shrink-0">
               <span className="font-extrabold text-sm flex items-center gap-2">
-                <Package className="w-4 h-4 text-amber-400" />
-                Track Your CHOP2DOOR Order
+                <Receipt className="w-4 h-4 text-amber-400" />
+                Track Order &amp; Generate Receipt
               </span>
               <button
                 type="button"
@@ -1357,12 +1536,17 @@ export default function CustomerStorefront() {
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs">
+            <div className="p-5 space-y-4 text-xs overflow-y-auto">
+              <p className="text-stone-600">
+                Enter your CHOP2DOOR order number (e.g. <strong>C2D-4821</strong>) to check your
+                delivery status and print or download your official receipt.
+              </p>
+
               <form onSubmit={handleTrackOrder} className="flex gap-2">
                 <input
                   type="text"
                   required
-                  placeholder="Enter Order Code (e.g. C2D-4821)"
+                  placeholder="Enter Order Number (e.g. C2D-4821)"
                   value={trackCodeInput}
                   onChange={(e) => setTrackCodeInput(e.target.value)}
                   className="flex-1 uppercase font-extrabold border border-stone-300 rounded-xl px-3.5 py-2.5"
@@ -1370,9 +1554,9 @@ export default function CustomerStorefront() {
                 <button
                   type="submit"
                   disabled={trackingBusy}
-                  className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl"
+                  className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl shrink-0"
                 >
-                  {trackingBusy ? "..." : "Track"}
+                  {trackingBusy ? "Searching..." : "Get Receipt"}
                 </button>
               </form>
 
@@ -1381,31 +1565,118 @@ export default function CustomerStorefront() {
               )}
 
               {trackedOrder && (
-                <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-base text-emerald-950">
-                      {trackedOrder.order_code}
-                    </span>
+                <div className="bg-stone-50 border border-stone-300 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-stone-200 pb-2.5">
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase text-emerald-700 block">
+                        Official Receipt
+                      </span>
+                      <span className="font-black text-base text-emerald-950">
+                        {trackedOrder.order_code}
+                      </span>
+                    </div>
                     <span className="bg-emerald-100 text-emerald-900 font-extrabold px-2.5 py-1 rounded-full">
                       {trackedOrder.status}
                     </span>
                   </div>
-                  <p>
-                    <strong>Customer:</strong> {trackedOrder.customer_name}
-                  </p>
-                  <p>
-                    <strong>Delivery Area:</strong> {trackedOrder.delivery_zone}
-                  </p>
-                  <p>
-                    <strong>Slot:</strong> {trackedOrder.delivery_window}
-                  </p>
-                  <p>
-                    <strong>MoMo Payment:</strong>{" "}
-                    {trackedOrder.payment_confirmed ? "Verified ✓" : "Awaiting Verification"}
-                  </p>
-                  <p className="font-black text-emerald-900 text-sm pt-1 border-t border-stone-200">
-                    Total: GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)}
-                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] bg-white border border-stone-200 rounded-xl p-3">
+                    <div>
+                      <span className="text-stone-500 block">Customer</span>
+                      <strong className="text-stone-900">{trackedOrder.customer_name}</strong>
+                    </div>
+                    <div>
+                      <span className="text-stone-500 block">Date</span>
+                      <strong className="text-stone-900">
+                        {new Date(trackedOrder.created_at).toLocaleDateString("en-GH", {
+                          dateStyle: "medium",
+                        })}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-stone-500 block">Delivery Area</span>
+                      <strong className="text-stone-900">{trackedOrder.delivery_zone}</strong>
+                    </div>
+                    <div>
+                      <span className="text-stone-500 block">Delivery Slot</span>
+                      <strong className="text-stone-900">{trackedOrder.delivery_window}</strong>
+                    </div>
+                    {trackedOrder.landmark && (
+                      <div className="col-span-2">
+                        <span className="text-stone-500 block">Landmark</span>
+                        <strong className="text-stone-900">{trackedOrder.landmark}</strong>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-stone-500 block">Payment</span>
+                      <strong
+                        className={
+                          trackedOrder.payment_confirmed ? "text-emerald-700" : "text-amber-700"
+                        }
+                      >
+                        {trackedOrder.payment_confirmed
+                          ? "Verified Paid ✓"
+                          : "Awaiting Verification"}
+                      </strong>
+                    </div>
+                    {trackedOrder.momo_transaction_id && (
+                      <div>
+                        <span className="text-stone-500 block">MoMo Txn ID</span>
+                        <strong className="text-stone-900">
+                          {trackedOrder.momo_transaction_id}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Itemized Receipt Lines */}
+                  <div className="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100 px-3">
+                    {(trackedOrder.items_summary || []).map((item, idx) => (
+                      <div
+                        key={`${item.productName}-${idx}`}
+                        className="py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-bold text-stone-900">
+                            {item.quantity} × {item.productName}
+                          </span>
+                          <span className="block text-[11px] text-stone-500">
+                            {[item.variety, item.prepService, item.unitLabel]
+                              .filter(Boolean)
+                              .join(" • ")}
+                          </span>
+                        </div>
+                        <span className="font-extrabold text-stone-900 shrink-0">
+                          GH₵ {(Number(item.priceGhc) * Number(item.quantity)).toFixed(2)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between font-black text-emerald-950 text-sm pt-1">
+                    <span>Grand Total</span>
+                    <span>GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)}</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handlePrintCustomerReceipt(trackedOrder)}
+                      className="inline-flex items-center justify-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Print / Save PDF
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadTextReceipt(trackedOrder)}
+                      className="inline-flex items-center justify-center gap-1.5 bg-stone-800 hover:bg-stone-700 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
+                    >
+                      <Download className="w-3.5 h-3.5 text-amber-300" />
+                      Download Receipt
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
