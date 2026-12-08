@@ -448,4 +448,726 @@ export default function Chop2DoorStorefront() {
             Fresh Foodstuffs Measured, Milled &amp; Delivered to Your Door.
           </h2>
           <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-xl">
-            Order by Olunka
+            Order by Olunka, Cup, Rubber, or Tuber from Kotokuraba &amp; Abura Market. We
+            hand-pick, mill your corn/beans/groundnuts fresh, and deliver straight to UCC,
+            Abura, Pedu, Elmina, and Moree.
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold">
+            <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />3 Daily Delivery Slots
+            </span>
+            <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              Verified MoMo Checkout
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search maize, gari, palm oil, dried fish, groundnuts, beans, yam..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition ${
+                  selectedCategory === cat
+                    ? "bg-emerald-900 text-amber-300"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
+            Loading fresh Cape Coast market prices...
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
+            No foodstuffs match your search right now.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredProducts.map((product) => {
+              const sortedVariants = [...(product.product_variants || [])].sort(
+                (a, b) => a.price_ghc - b.price_ghc
+              );
+              const startingPrice = sortedVariants[0]?.price_ghc ?? 0;
+
+              return (
+                <div
+                  key={product.id}
+                  className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 hover:border-emerald-300 transition"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        {product.category && (
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                            {product.category}
+                          </span>
+                        )}
+                        <h3 className="font-extrabold text-base text-stone-900">
+                          {product.name}
+                        </h3>
+                      </div>
+
+                      <span
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${
+                          product.in_stock
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-700"
+                        }`}
+                      >
+                        {product.in_stock ? "In Stock" : "Out of Stock"}
+                      </span>
+                    </div>
+
+                    {product.notes && (
+                      <p className="text-xs text-stone-600 leading-relaxed">{product.notes}</p>
+                    )}
+
+                    {product.prep_services && product.prep_services.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {product.prep_services.map((prep) => (
+                          <span
+                            key={prep}
+                            className="bg-amber-50 border border-amber-200 text-amber-950 text-[10px] font-bold px-2 py-0.5 rounded"
+                          >
+                            {prep}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] text-stone-500 block">From</span>
+                      <span className="font-black text-base text-emerald-950">
+                        GH₵ {Number(startingPrice).toFixed(2)}
+                      </span>
+                      {sortedVariants[0]?.unit_label && (
+                        <span className="text-[11px] text-stone-500 ml-1">
+                          / {sortedVariants[0].unit_label}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!product.in_stock || sortedVariants.length === 0}
+                      onClick={() => openProductModal(product)}
+                      className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 disabled:bg-stone-300 text-amber-300 disabled:text-stone-500 font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Select Size
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <section className="pt-6 space-y-4">
+          <div>
+            <h2 className="font-black text-lg sm:text-xl text-emerald-950">
+              What Cape Coast Customers Say
+            </h2>
+            <p className="text-xs text-stone-500">
+              Verified feedback from UCC students, families, and busy professionals
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-4">
+            {reviews.map((rev) => (
+              <div
+                key={rev.id}
+                className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Star
+                        key={star}
+                        className={`w-3.5 h-3.5 ${
+                          star <= rev.rating
+                            ? "fill-amber-400 text-amber-400"
+                            : "fill-stone-200 text-stone-300"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  {rev.order_code && (
+                    <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded">
+                      Verified {rev.order_code}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-stone-700 leading-relaxed">
+                  &ldquo;{rev.comment}&rdquo;
+                </p>
+                <p className="text-[11px] font-extrabold text-stone-900">
+                  {rev.customer_name}
+                  {rev.delivery_zone ? ` • ${rev.delivery_zone}` : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <form
+            onSubmit={handleSubmitReview}
+            className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3 text-xs"
+          >
+            <h3 className="font-extrabold text-sm text-emerald-950">
+              Ordered from CHOP2DOOR recently? Share your experience
+            </h3>
+            {reviewSubmitted && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold p-3 rounded-xl">
+                Thank you! Your review has been posted.
+              </div>
+            )}
+            <div className="grid sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Your Name *"
+                value={reviewName}
+                onChange={(e) => setReviewName(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Area (e.g. UCC Valco, Abura)"
+                value={reviewZone}
+                onChange={(e) => setReviewZone(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Order Code (Optional, e.g. C2D-1234)"
+                value={reviewOrderCode}
+                onChange={(e) => setReviewOrderCode(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-stone-700">Rating:</span>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setReviewRating(star)}
+                  className="p-0.5"
+                >
+                  <Star
+                    className={`w-5 h-5 ${
+                      star <= reviewRating
+                        ? "fill-amber-400 text-amber-400"
+                        : "fill-stone-200 text-stone-300"
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <textarea
+              required
+              rows={2}
+              placeholder="Write your comment about freshness, milling, or delivery..."
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              className="w-full border border-stone-300 rounded-xl px-3 py-2"
+            />
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl transition"
+            >
+              {submittingReview ? "Submitting..." : "Post Review"}
+            </button>
+          </form>
+        </section>
+      </main>
+
+      {activeProduct && (
+        <div
+          onClick={() => setActiveProduct(null)}
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden space-y-4"
+          >
+            <div className="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-extrabold text-base">{activeProduct.name}</h3>
+                {activeProduct.category && (
+                  <span className="text-[11px] text-amber-300 font-semibold">
+                    {activeProduct.category}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveProduct(null)}
+                className="p-1 rounded-lg hover:bg-emerald-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-5 pb-5 space-y-4 text-xs">
+              <div>
+                <label className="block font-extrabold text-stone-800 mb-1.5">
+                  1. Choose Measurement Unit *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[...(activeProduct.product_variants || [])]
+                    .sort((a, b) => a.price_ghc - b.price_ghc)
+                    .map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(v.id)}
+                        className={`p-2.5 rounded-xl border text-left transition ${
+                          selectedVariantId === v.id
+                            ? "bg-emerald-900 text-white border-emerald-900"
+                            : "bg-stone-50 text-stone-800 border-stone-300 hover:bg-stone-100"
+                        }`}
+                      >
+                        <span className="font-bold block">{v.unit_label}</span>
+                        <span
+                          className={`font-black text-sm ${
+                            selectedVariantId === v.id ? "text-amber-300" : "text-emerald-800"
+                          }`}
+                        >
+                          GH₵ {Number(v.price_ghc).toFixed(2)}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+
+              {activeProduct.varieties && activeProduct.varieties.length > 0 && (
+                <div>
+                  <label className="block font-extrabold text-stone-800 mb-1.5">
+                    2. Select Variety
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeProduct.varieties.map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setSelectedVariety(v)}
+                        className={`px-3 py-1.5 rounded-lg font-bold border ${
+                          selectedVariety === v
+                            ? "bg-emerald-800 text-white border-emerald-800"
+                            : "bg-white text-stone-700 border-stone-300"
+                        }`}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeProduct.prep_services && activeProduct.prep_services.length > 0 && (
+                <div>
+                  <label className="block font-extrabold text-stone-800 mb-1.5">
+                    3. Milling / Preparation Preference
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeProduct.prep_services.map((prep) => (
+                      <button
+                        key={prep}
+                        type="button"
+                        onClick={() => setSelectedPrep(prep)}
+                        className={`px-3 py-1.5 rounded-lg font-bold border ${
+                          selectedPrep === prep
+                            ? "bg-amber-400 text-emerald-950 border-amber-500"
+                            : "bg-white text-stone-700 border-stone-300"
+                        }`}
+                      >
+                        {prep}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <span className="font-extrabold text-stone-800">Quantity:</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setModalQty((q) => Math.max(1, q - 1))}
+                    className="w-8 h-8 rounded-lg bg-stone-200 flex items-center justify-center font-black"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="font-black text-base w-6 text-center">{modalQty}</span>
+                  <button
+                    type="button"
+                    onClick={() => setModalQty((q) => q + 1)}
+                    className="w-8 h-8 rounded-lg bg-emerald-800 text-white flex items-center justify-center font-black"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="w-full bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold text-sm py-3 rounded-xl transition"
+              >
+                Add to Basket
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cartOpen && (
+        <div
+          onClick={() => setCartOpen(false)}
+          className="fixed inset-0 z-50 bg-black/65 flex justify-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-lg h-full overflow-y-auto shadow-2xl flex flex-col justify-between"
+          >
+            <div>
+              <div className="sticky top-0 z-10 bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ShoppingBag className="w-5 h-5 text-amber-400" />
+                  <h3 className="font-extrabold text-base">Your Market Basket &amp; Checkout</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCartOpen(false)}
+                  className="p-1 rounded-lg hover:bg-emerald-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-5 text-xs">
+                {completedOrderCode ? (
+                  <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 text-center space-y-3">
+                    <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
+                    <h4 className="font-black text-lg text-emerald-950">
+                      Order Recorded: {completedOrderCode}
+                    </h4>
+                    <p className="text-stone-700 leading-relaxed">
+                      Save your order code <strong>{completedOrderCode}</strong> to track live
+                      market shopping &amp; rider delivery status anytime.
+                    </p>
+                    <a
+                      href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(
+                        `Hello CHOP2DOOR! I just placed order *${completedOrderCode}* (${customerName}). Please confirm my MoMo payment.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl"
+                    >
+                      <MessageCircle className="w-4 h-4 text-amber-300" />
+                      Send Order Code on WhatsApp
+                    </a>
+                  </div>
+                ) : cart.length === 0 ? (
+                  <div className="py-16 text-center text-sm text-stone-500">
+                    Your market basket is empty. Add foodstuffs from the storefront to start!
+                  </div>
+                ) : (
+                  <>
+                    <div className="divide-y divide-stone-200 border border-stone-200 rounded-2xl px-3.5">
+                      {cart.map((item) => (
+                        <div
+                          key={item.key}
+                          className="py-3 flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <p className="font-extrabold text-stone-900">{item.productName}</p>
+                            <p className="text-[11px] text-stone-500">
+                              {[item.variety, item.prepService, item.unitLabel]
+                                .filter(Boolean)
+                                .join(" • ")}
+                            </p>
+                            <p className="font-bold text-emerald-800 mt-0.5">
+                              GH₵ {(item.priceGhc * item.quantity).toFixed(2)}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(item.key, -1)}
+                              className="w-7 h-7 rounded-lg bg-stone-100 flex items-center justify-center font-bold"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="w-6 text-center font-extrabold">{item.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(item.key, 1)}
+                              className="w-7 h-7 rounded-lg bg-emerald-800 text-white flex items-center justify-center font-bold"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(item.key, -item.quantity)}
+                              className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg ml-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <form onSubmit={handlePlaceOrder} className="space-y-3.5">
+                      <h4 className="font-extrabold text-sm text-emerald-950">
+                        Delivery &amp; MoMo Payment Details
+                      </h4>
+
+                      {checkoutError && (
+                        <div className="bg-red-50 border border-red-200 text-red-700 font-bold p-3 rounded-xl">
+                          {checkoutError}
+                        </div>
+                      )}
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-stone-700 mb-1">
+                            Full Name *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Ama Mensah"
+                            value={customerName}
+                            onChange={(e) => setCustomerName(e.target.value)}
+                            className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-stone-700 mb-1">
+                            Phone / WhatsApp *
+                          </label>
+                          <input
+                            type="tel"
+                            required
+                            placeholder="e.g. 024 123 4567"
+                            value={customerPhone}
+                            onChange={(e) => setCustomerPhone(e.target.value)}
+                            className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-stone-700 mb-1">
+                          Cape Coast Delivery Zone *
+                        </label>
+                        <select
+                          value={deliveryZone}
+                          onChange={(e) => setDeliveryZone(e.target.value)}
+                          className="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-white font-semibold"
+                        >
+                          {CAPE_COAST_ZONES.map((z) => (
+                            <option key={z.label} value={z.label}>
+                              {z.label} (+GH₵ {z.fee})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-stone-700 mb-1">
+                          Delivery Time Slot *
+                        </label>
+                        <select
+                          value={deliveryWindow}
+                          onChange={(e) => setDeliveryWindow(e.target.value)}
+                          className="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-white font-semibold"
+                        >
+                          {DELIVERY_WINDOWS.map((w) => (
+                            <option key={w} value={w}>
+                              {w}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-stone-700 mb-1">
+                          Hostel / House Landmark &amp; Notes
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Valco Hall Block B, call on arrival"
+                          value={landmark}
+                          onChange={(e) => setLandmark(e.target.value)}
+                          className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleCaptureGps}
+                        disabled={locatingGps}
+                        className="w-full inline-flex items-center justify-center gap-1.5 bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 font-bold py-2.5 rounded-xl transition"
+                      >
+                        <Navigation className="w-3.5 h-3.5 text-emerald-700" />
+                        {coords
+                          ? `GPS Pin Attached (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}) ✓`
+                          : locatingGps
+                          ? "Capturing GPS Location..."
+                          : "Attach Live GPS Pin for Rider (Optional)"}
+                      </button>
+
+                      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2">
+                        <p className="font-extrabold text-amber-950">
+                          MTN MoMo Payment Instructions
+                        </p>
+                        <p className="text-stone-700">
+                          Send <strong>GH₵ {grandTotal.toFixed(2)}</strong> to{" "}
+                          <strong>{MOMO_NUMBER}</strong> ({MOMO_NAME}) and enter your Transaction
+                          ID below:
+                        </p>
+                        <input
+                          type="text"
+                          placeholder="Enter 11-digit MoMo Transaction ID (optional)"
+                          value={momoTxnId}
+                          onChange={(e) => setMomoTxnId(e.target.value)}
+                          className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2 font-bold"
+                        />
+                      </div>
+
+                      <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-1.5">
+                        <div className="flex justify-between text-stone-600">
+                          <span>Market Items Subtotal</span>
+                          <span className="font-bold">GH₵ {itemsSubtotal.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between text-stone-600">
+                          <span>Rider Delivery Fee</span>
+                          <span className="font-bold">GH₵ {deliveryFee.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between text-sm font-black text-emerald-950 pt-1.5 border-t border-stone-200">
+                          <span>Grand Total</span>
+                          <span>GH₵ {grandTotal.toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={submittingOrder}
+                        className="w-full bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 text-amber-300 font-black text-sm py-3.5 rounded-xl transition"
+                      >
+                        {submittingOrder
+                          ? "Submitting Order..."
+                          : `Confirm Order • GH₵ ${grandTotal.toFixed(2)}`}
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {trackerOpen && (
+        <div
+          onClick={() => setTrackerOpen(false)}
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
+              <span className="font-extrabold text-sm flex items-center gap-2">
+                <PackageCheck className="w-4 h-4 text-amber-400" />
+                Track Your CHOP2DOOR Order
+              </span>
+              <button
+                type="button"
+                onClick={() => setTrackerOpen(false)}
+                className="p-1 rounded-lg hover:bg-emerald-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <form onSubmit={handleTrackOrder} className="flex gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter Order Code (e.g. C2D-1234)"
+                  value={trackCodeInput}
+                  onChange={(e) => setTrackCodeInput(e.target.value)}
+                  className="flex-1 border border-stone-300 rounded-xl px-3.5 py-2.5 uppercase font-extrabold"
+                />
+                <button
+                  type="submit"
+                  disabled={trackingBusy}
+                  className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl"
+                >
+                  {trackingBusy ? "..." : "Track"}
+                </button>
+              </form>
+
+              {trackError && <p className="text-red-600 font-bold">{trackError}</p>}
+
+              {trackedOrder && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-black text-base text-emerald-950">
+                      {trackedOrder.order_code}
+                    </span>
+                    <span className="bg-emerald-900 text-amber-300 font-extrabold px-2.5 py-1 rounded-full">
+                      {trackedOrder.status}
+                    </span>
+                  </div>
+                  <p className="text-stone-700">
+                    <strong>Area:</strong> {trackedOrder.delivery_zone}
+                  </p>
+                  <p className="text-stone-700">
+                    <strong>Slot:</strong> {trackedOrder.delivery_window}
+                  </p>
+                  <p className="text-stone-700">
+                    <strong>Total:</strong> GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)} (
+                    {trackedOrder.payment_confirmed ? "MoMo Verified ✓" : "Pending MoMo Check"})
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
