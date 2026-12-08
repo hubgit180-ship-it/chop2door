@@ -26,8 +26,8 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-const MOMO_NUMBER = "0506680765";
-const MOMO_NAME = "CHOP2DOOR Markets";
+const MOMO_NUMBER = "0530462111";
+const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
 
 type Variant = {
   id: number;
@@ -562,7 +562,7 @@ export default function CustomerStorefront() {
 
             <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#78716c;">
               Thank you for shopping with CHOP2DOOR Cape Coast!<br/>
-              Support / WhatsApp: ${MOMO_NUMBER}
+              MoMo: ${MOMO_NUMBER} (${MOMO_NAME})
             </p>
           </div>
           <script>window.onload = function() { window.print(); }</script>
@@ -602,7 +602,7 @@ export default function CustomerStorefront() {
       `GRAND TOTAL    : GHC ${Number(order.subtotal_ghc).toFixed(2)}`,
       "==========================================",
       "Deliveries Daily: 10:00 AM - 7:00 PM",
-      `WhatsApp / MoMo : ${MOMO_NUMBER}`,
+      `MoMo Number    : ${MOMO_NUMBER} (${MOMO_NAME})`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -1449,12 +1449,12 @@ export default function CustomerStorefront() {
                     {/* MoMo Payment Box */}
                     <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2">
                       <p className="font-extrabold text-amber-950">
-                        MTN / Telecel MoMo Payment Instructions:
+                        Mobile Money Payment Details:
                       </p>
-                      <p className="text-amber-900">
+                      <p className="text-amber-900 leading-relaxed">
                         Send <strong>GH₵ {grandTotal.toFixed(2)}</strong> to{" "}
-                        <strong>{MOMO_NUMBER}</strong> ({MOMO_NAME}) and enter your Transaction ID
-                        or upload a screenshot below:
+                        <strong>{MOMO_NUMBER}</strong> (<strong>{MOMO_NAME}</strong>) and enter
+                        your Transaction ID or upload a screenshot below:
                       </p>
                       <input
                         type="text"
