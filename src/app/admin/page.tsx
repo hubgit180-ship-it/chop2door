@@ -37,6 +37,8 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+const DEFAULT_ADMIN_PHONE = "0506680765";
+
 type OrderItemSummary = {
   productName: string;
   variety?: string;
@@ -61,6 +63,7 @@ type Order = {
   rider_fee_ghc?: number | null;
   status: string;
   momo_transaction_id: string | null;
+  momo_receipt_url: string | null;
   payment_screenshot_url: string | null;
   payment_confirmed: boolean;
   latitude: number | null;
@@ -129,14 +132,20 @@ function toGhanaIntlPhone(raw: string) {
   return `233${digits}`;
 }
 
+function normalizeLocalPhone(raw: string) {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("233") && digits.length === 12) return `0${digits.slice(3)}`;
+  if (digits.length === 9) return `0${digits}`;
+  return digits;
+}
+
 export default function AdminDashboard() {
   const [unlocked, setUnlocked] = useState(false);
-  const [adminPhone, setAdminPhone] = useState("");
+  const [adminPhone, setAdminPhone] = useState(DEFAULT_ADMIN_PHONE);
   const [pinInput, setPinInput] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
-  // Forgot PIN / OTP Reset state (on Lock Screen)
   const [forgotMode, setForgotMode] = useState(false);
   const [verifyPhoneInput, setVerifyPhoneInput] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -147,12 +156,11 @@ export default function AdminDashboard() {
   const [otpNotice, setOtpNotice] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [whatsAppOtpUrl, setWhatsAppOtpUrl] = useState<string | null>(null);
 
-  // Change PIN & Recovery Phone Modal state (inside Unlocked Dashboard)
   const [changePinOpen, setChangePinOpen] = useState(false);
   const [currentPinInput, setCurrentPinInput] = useState("");
   const [newPinInput, setNewPinInput] = useState("");
   const [confirmPinInput, setConfirmPinInput] = useState("");
-  const [editAdminPhone, setEditAdminPhone] = useState("");
+  const [editAdminPhone, setEditAdminPhone] = useState(DEFAULT_ADMIN_PHONE);
   const [changingPin, setChangingPin] = useState(false);
   const [changePinError, setChangePinError] = useState<string | null>(null);
 
@@ -202,7 +210,6 @@ export default function AdminDashboard() {
   const [savingExpenseId, setSavingExpenseId] = useState<number | null>(null);
   const [profitPeriod, setProfitPeriod] = useState<"7d" | "30d" | "all">("7d");
 
-  // Reviews moderation state
   const [reviewFilter, setReviewFilter] = useState<"all" | "visible" | "hidden">("all");
   const [reviewSearch, setReviewSearch] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
@@ -274,30 +281,30 @@ export default function AdminDashboard() {
     setPinError(null);
     setPinBusy(true);
 
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "verify_pin", pin: pinInput.trim() }),
-      });
-      const data = await res.json();
-      setPinBusy(false);
+    const { data, error } = await supabase
+      .from("admin_settings")
+      .select("admin_pin, admin_phone")
+      .eq("id", 1)
+      .maybeSingle();
 
-      if (!res.ok || !data?.ok) {
-        setPinError(data?.error || "Incorrect Admin PIN.");
-        return;
-      }
+    setPinBusy(false);
 
-      if (data.adminPhone) {
-        setAdminPhone(data.adminPhone);
-        setEditAdminPhone(data.adminPhone);
-      }
-      setUnlocked(true);
-      setPinInput("");
-    } catch {
-      setPinBusy(false);
-      setPinError("Network error verifying PIN.");
+    if (error) {
+      setPinError(`Supabase error: ${error.message}`);
+      return;
     }
+
+    const validPin = String(data?.admin_pin || "1234").trim();
+    if (!pinInput.trim() || pinInput.trim() !== validPin) {
+      setPinError("Incorrect Admin PIN.");
+      return;
+    }
+
+    const savedPhone = data?.admin_phone || DEFAULT_ADMIN_PHONE;
+    setAdminPhone(savedPhone);
+    setEditAdminPhone(savedPhone);
+    setUnlocked(true);
+    setPinInput("");
   };
 
   const handleRequestResetOtp = async (e: React.FormEvent) => {
@@ -305,36 +312,62 @@ export default function AdminDashboard() {
     setOtpNotice(null);
     setOtpBusy(true);
 
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "request_otp", phone: verifyPhoneInput.trim() }),
-      });
-      const data = await res.json();
-      setOtpBusy(false);
+    const { data, error } = await supabase
+      .from("admin_settings")
+      .select("admin_phone")
+      .eq("id", 1)
+      .maybeSingle();
 
-      if (!res.ok || !data?.ok) {
-        setOtpNotice({
-          type: "error",
-          text: data?.error || "Phone number does not match registered admin number.",
-        });
-        return;
-      }
-
-      setWhatsAppOtpUrl(data.waUrl);
-      setOtpSent(true);
-      setOtpNotice({
-        type: "success",
-        text: 'OTP generated! Tap "Send OTP to My WhatsApp" below to receive it on your registered phone.',
-      });
-      if (data.waUrl) {
-        window.open(data.waUrl, "_blank", "noopener,noreferrer");
-      }
-    } catch {
+    if (error) {
       setOtpBusy(false);
-      setOtpNotice({ type: "error", text: "Network error generating OTP." });
+      setOtpNotice({ type: "error", text: `Supabase error: ${error.message}` });
+      return;
     }
+
+    const inputLocal = normalizeLocalPhone(verifyPhoneInput.trim());
+    const savedLocal = normalizeLocalPhone(data?.admin_phone || DEFAULT_ADMIN_PHONE);
+
+    if (!inputLocal || inputLocal !== savedLocal) {
+      setOtpBusy(false);
+      setOtpNotice({
+        type: "error",
+        text: "Phone number does not match the registered admin number.",
+      });
+      return;
+    }
+
+    const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+    const { error: updErr } = await supabase
+      .from("admin_settings")
+      .upsert({
+        id: 1,
+        admin_phone: savedLocal,
+        reset_otp: otpCode,
+        reset_otp_expires_at: expiresAt,
+      });
+
+    setOtpBusy(false);
+
+    if (updErr) {
+      setOtpNotice({ type: "error", text: `Supabase error: ${updErr.message}` });
+      return;
+    }
+
+    const intlPhone = toGhanaIntlPhone(savedLocal);
+    const waText = encodeURIComponent(
+      `Your CHOP2DOOR Admin PIN reset OTP is *${otpCode}*. It expires in 10 minutes.`
+    );
+    const waUrl = `https://wa.me/${intlPhone}?text=${waText}`;
+
+    setWhatsAppOtpUrl(waUrl);
+    setOtpSent(true);
+    setOtpNotice({
+      type: "success",
+      text: 'OTP generated! Tap "Send OTP to My WhatsApp" below to receive it on your registered phone.',
+    });
+    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleVerifyOtpAndResetPin = async (e: React.FormEvent) => {
@@ -359,47 +392,61 @@ export default function AdminDashboard() {
     }
 
     setOtpBusy(true);
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "reset_with_otp",
-          otp: cleanOtp,
-          newPin: cleanNew,
-        }),
-      });
-      const data = await res.json();
+    const { data, error } = await supabase
+      .from("admin_settings")
+      .select("admin_phone, reset_otp, reset_otp_expires_at")
+      .eq("id", 1)
+      .maybeSingle();
+
+    if (error) {
       setOtpBusy(false);
-
-      if (!res.ok || !data?.ok) {
-        setOtpNotice({ type: "error", text: data?.error || "Failed to reset PIN." });
-        return;
-      }
-
-      if (data.adminPhone) {
-        setAdminPhone(data.adminPhone);
-        setEditAdminPhone(data.adminPhone);
-      }
-
-      setForgotMode(false);
-      setOtpSent(false);
-      setVerifyPhoneInput("");
-      setOtpInput("");
-      setResetNewPin("");
-      setResetConfirmPin("");
-      setWhatsAppOtpUrl(null);
-      setPinError(null);
-      setUnlocked(true);
-      setAdminNotice({
-        type: "success",
-        text: "Admin PIN reset successfully via OTP! You are now unlocked.",
-      });
-      setTimeout(() => setAdminNotice(null), 4500);
-    } catch {
-      setOtpBusy(false);
-      setOtpNotice({ type: "error", text: "Network error resetting PIN." });
+      setOtpNotice({ type: "error", text: `Supabase error: ${error.message}` });
+      return;
     }
+
+    const expired =
+      !data?.reset_otp_expires_at ||
+      new Date(data.reset_otp_expires_at).getTime() < Date.now();
+
+    if (!data?.reset_otp || cleanOtp !== String(data.reset_otp).trim() || expired) {
+      setOtpBusy(false);
+      setOtpNotice({ type: "error", text: "Invalid or expired 6-digit OTP code." });
+      return;
+    }
+
+    const { error: updErr } = await supabase
+      .from("admin_settings")
+      .update({
+        admin_pin: cleanNew,
+        reset_otp: null,
+        reset_otp_expires_at: null,
+      })
+      .eq("id", 1);
+
+    setOtpBusy(false);
+
+    if (updErr) {
+      setOtpNotice({ type: "error", text: `Supabase error: ${updErr.message}` });
+      return;
+    }
+
+    const savedPhone = data.admin_phone || DEFAULT_ADMIN_PHONE;
+    setAdminPhone(savedPhone);
+    setEditAdminPhone(savedPhone);
+    setForgotMode(false);
+    setOtpSent(false);
+    setVerifyPhoneInput("");
+    setOtpInput("");
+    setResetNewPin("");
+    setResetConfirmPin("");
+    setWhatsAppOtpUrl(null);
+    setPinError(null);
+    setUnlocked(true);
+    setAdminNotice({
+      type: "success",
+      text: "Admin PIN reset successfully via OTP! You are now unlocked.",
+    });
+    setTimeout(() => setAdminNotice(null), 4500);
   };
 
   const handleChangePin = async (e: React.FormEvent) => {
@@ -425,39 +472,50 @@ export default function AdminDashboard() {
     }
 
     setChangingPin(true);
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "change_pin",
-          currentPin: cleanCurrent,
-          newPin: cleanNew,
-          adminPhone: cleanPhone,
-        }),
-      });
-      const data = await res.json();
-      setChangingPin(false);
+    const { data, error } = await supabase
+      .from("admin_settings")
+      .select("admin_pin")
+      .eq("id", 1)
+      .maybeSingle();
 
-      if (!res.ok || !data?.ok) {
-        setChangePinError(data?.error || "Could not update PIN.");
-        return;
-      }
-
-      setAdminPhone(cleanPhone);
-      setChangePinOpen(false);
-      setCurrentPinInput("");
-      setNewPinInput("");
-      setConfirmPinInput("");
-      setAdminNotice({
-        type: "success",
-        text: `Admin PIN & OTP recovery number (${cleanPhone}) updated!`,
-      });
-      setTimeout(() => setAdminNotice(null), 4000);
-    } catch {
+    if (error) {
       setChangingPin(false);
-      setChangePinError("Network error updating PIN.");
+      setChangePinError(`Supabase error: ${error.message}`);
+      return;
     }
+
+    const validPin = String(data?.admin_pin || "1234").trim();
+    if (cleanCurrent !== validPin) {
+      setChangingPin(false);
+      setChangePinError("Current PIN is incorrect.");
+      return;
+    }
+
+    const { error: updErr } = await supabase
+      .from("admin_settings")
+      .upsert({
+        id: 1,
+        admin_pin: cleanNew,
+        admin_phone: cleanPhone,
+      });
+
+    setChangingPin(false);
+
+    if (updErr) {
+      setChangePinError(`Supabase error: ${updErr.message}`);
+      return;
+    }
+
+    setAdminPhone(cleanPhone);
+    setChangePinOpen(false);
+    setCurrentPinInput("");
+    setNewPinInput("");
+    setConfirmPinInput("");
+    setAdminNotice({
+      type: "success",
+      text: `Admin PIN & OTP recovery number (${cleanPhone}) updated!`,
+    });
+    setTimeout(() => setAdminNotice(null), 4000);
   };
 
   const metrics = useMemo(() => {
@@ -1261,7 +1319,6 @@ export default function AdminDashboard() {
     );
   }, [products, catalogSearch]);
 
-  // Reviews moderation handlers & stats
   const reviewStats = useMemo(() => {
     const total = reviews.length;
     const visible = reviews.filter((r) => r.is_visible).length;
@@ -1604,7 +1661,6 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* Daily Sales & MoMo Reconciliation Summary */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
             <span className="text-[11px] font-bold text-stone-500 uppercase">
@@ -1655,7 +1711,6 @@ export default function AdminDashboard() {
           </div>
         </section>
 
-        {/* Main Workspace Tabs */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs">
           <button
             type="button"
@@ -1827,6 +1882,7 @@ export default function AdminDashboard() {
               <div className="space-y-4">
                 {filteredOrders.map((order) => {
                   const isSelected = selectedOrderIds.includes(order.id);
+                  const receiptImg = order.momo_receipt_url || order.payment_screenshot_url;
                   return (
                     <div
                       key={order.id}
@@ -1952,10 +2008,10 @@ export default function AdminDashboard() {
                             {order.payment_confirmed ? "MoMo Confirmed" : "Verify MoMo"}
                           </button>
 
-                          {order.payment_screenshot_url && (
+                          {receiptImg && (
                             <button
                               type="button"
-                              onClick={() => setPreviewImageUrl(order.payment_screenshot_url)}
+                              onClick={() => setPreviewImageUrl(receiptImg)}
                               className="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold px-3 py-2 rounded-xl"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -2717,7 +2773,6 @@ export default function AdminDashboard() {
             )}
           </section>
         ) : (
-          /* Customer Reviews Moderation Tab */
           <section className="space-y-4">
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
@@ -2908,7 +2963,6 @@ export default function AdminDashboard() {
         )}
       </main>
 
-      {/* Change Admin PIN & Recovery Phone Modal */}
       {changePinOpen && (
         <div
           onClick={() => setChangePinOpen(false)}
