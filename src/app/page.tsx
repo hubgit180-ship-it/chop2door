@@ -1,1308 +1,433 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import CustomerAuthModal, { AuthenticatedCustomer } from "@/components/CustomerAuthModal";
 import {
-  ShoppingBag,
-  Search,
-  Plus,
-  Minus,
-  Trash2,
-  MapPin,
-  Clock,
-  Phone,
-  CheckCircle2,
-  X,
   User,
-  LogOut,
+  Mail,
+  Phone,
+  Lock,
   ShieldCheck,
-  Navigation,
-  Sparkles,
-  PackageCheck,
+  X,
   MessageCircle,
-  Star,
+  CheckCircle2,
 } from "lucide-react";
 
-type Variant = {
-  id: number;
-  product_id: number;
-  unit_label: string;
-  price_ghc: number;
+export type AuthenticatedCustomer = {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
 };
 
-type Product = {
-  id: number;
-  name: string;
-  category: string | null;
-  varieties: string[] | null;
-  prep_services: string[] | null;
-  notes: string | null;
-  in_stock: boolean;
-  product_variants: Variant[];
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onAuthenticated: (customer: AuthenticatedCustomer) => void;
 };
 
-type CartItem = {
-  key: string;
-  productId: number;
-  productName: string;
-  variety: string;
-  prepService: string;
-  unitLabel: string;
-  priceGhc: number;
-  quantity: number;
-};
+export default function CustomerAuthModal({ open, onClose, onAuthenticated }: Props) {
+  const [mode, setMode] = useState<"login" | "register" | "verify">("register");
 
-type CustomerReview = {
-  id: number;
-  customer_name: string;
-  delivery_zone: string | null;
-  order_code: string | null;
-  rating: number;
-  comment: string;
-  created_at: string;
-};
+  // Register fields
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [otpChannel, setOtpChannel] = useState<"email" | "phone">("email");
 
-type TrackedOrder = {
-  order_code: string;
-  status: string;
-  subtotal_ghc: number;
-  delivery_zone: string;
-  delivery_window: string;
-  payment_confirmed: boolean;
-  created_at: string;
-};
+  // OTP Verification fields
+  const [otpCode, setOtpCode] = useState("");
+  const [otpInfo, setOtpInfo] = useState("");
+  const [whatsappOtpUrl, setWhatsappOtpUrl] = useState<string | null>(null);
 
-const CAPE_COAST_ZONES = [
-  { label: "UCC Campus (Old Site / New Site / Valco / Kwapro / Amamoma)", fee: 12 },
-  { label: "Abura / Pedu / Adisadel / Ola", fee: 12 },
-  { label: "Kotokuraba / Tantri / Chapel Square / Bakaano", fee: 10 },
-  { label: "Elmina / Bronyibima / Pershie", fee: 20 },
-  { label: "Moree / Yamoransa / Biriwa", fee: 18 },
-  { label: "Ekon / Amisano / Kakumdo", fee: 15 },
-];
+  // Login fields
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
 
-const DELIVERY_WINDOWS = [
-  "Morning Market Run (9:00 AM – 12:00 PM)",
-  "Afternoon Drop (1:00 PM – 4:00 PM)",
-  "Evening Kitchen Prep (4:30 PM – 7:30 PM)",
-];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-const MOMO_NUMBER = "024 000 0000";
-const MOMO_NAME = "CHOP2DOOR CAPE COAST";
-const SUPPORT_WHATSAPP = "233240000000";
+  if (!open) return null;
 
-export default function Chop2DoorStorefront() {
-  // Customer Authentication State
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [customerUser, setCustomerUser] = useState<AuthenticatedCustomer | null>(null);
-
-  // Catalog & Filters
-  const [products, setProducts] = useState<Product[]>([]);
-  const [reviews, setReviews] = useState<CustomerReview[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All");
-
-  // Product Customization Modal
-  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
-  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
-  const [selectedVariety, setSelectedVariety] = useState("");
-  const [selectedPrep, setSelectedPrep] = useState("");
-  const [modalQty, setModalQty] = useState(1);
-
-  // Cart & Checkout Drawer
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
-
-  // Checkout Form
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [deliveryZone, setDeliveryZone] = useState(CAPE_COAST_ZONES[0].label);
-  const [landmark, setLandmark] = useState("");
-  const [deliveryWindow, setDeliveryWindow] = useState(DELIVERY_WINDOWS[0]);
-  const [momoTxnId, setMomoTxnId] = useState("");
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [locatingGps, setLocatingGps] = useState(false);
-  const [submittingOrder, setSubmittingOrder] = useState(false);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [completedOrderCode, setCompletedOrderCode] = useState<string | null>(null);
-
-  // Order Tracker Modal
-  const [trackerOpen, setTrackerOpen] = useState(false);
-  const [trackCodeInput, setTrackCodeInput] = useState("");
-  const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
-  const [trackingBusy, setTrackingBusy] = useState(false);
-  const [trackError, setTrackError] = useState<string | null>(null);
-
-  // Review Form
-  const [reviewName, setReviewName] = useState("");
-  const [reviewZone, setReviewZone] = useState("");
-  const [reviewOrderCode, setReviewOrderCode] = useState("");
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState("");
-  const [submittingReview, setSubmittingReview] = useState(false);
-  const [reviewSubmitted, setReviewSubmitted] = useState(false);
-
-  // Restore existing Supabase session & auto-fill checkout
-  useEffect(() => {
-    const loadSession = async () => {
-      const { data } = await supabase.auth.getSession();
-      const u = data.session?.user;
-      if (u) {
-        const profile: AuthenticatedCustomer = {
-          id: u.id,
-          fullName:
-            (u.user_metadata?.full_name as string) ||
-            u.email?.split("@")[0] ||
-            "Customer",
-          phone: (u.user_metadata?.phone_number as string) || "",
-          email: u.email || "",
-        };
-        setCustomerUser(profile);
-        setCustomerName((prev) => prev || profile.fullName);
-        setCustomerPhone((prev) => prev || profile.phone);
-        setReviewName((prev) => prev || profile.fullName);
-      }
-    };
-    loadSession();
-  }, []);
-
-  // Load Storefront Products & Visible Reviews
-  useEffect(() => {
-    const fetchInitialData = async () => {
-      setLoading(true);
-      const [prodRes, revRes] = await Promise.all([
-        supabase
-          .from("products")
-          .select("*, product_variants(*)")
-          .order("name", { ascending: true }),
-        supabase
-          .from("reviews")
-          .select("*")
-          .eq("is_visible", true)
-          .order("created_at", { ascending: false })
-          .limit(6),
-      ]);
-
-      if (!prodRes.error && prodRes.data) {
-        setProducts(prodRes.data as Product[]);
-      }
-      if (!revRes.error && revRes.data) {
-        setReviews(revRes.data as CustomerReview[]);
-      }
-      setLoading(false);
-    };
-
-    fetchInitialData();
-  }, []);
-
-  const categories = useMemo(() => {
-    const set = new Set<string>(["All"]);
-    products.forEach((p) => {
-      if (p.category) set.add(p.category);
-    });
-    return Array.from(set);
-  }, [products]);
-
-  const filteredProducts = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return products.filter((p) => {
-      if (selectedCategory !== "All" && p.category !== selectedCategory) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        (p.category || "").toLowerCase().includes(q) ||
-        (p.notes || "").toLowerCase().includes(q)
-      );
-    });
-  }, [products, selectedCategory, searchQuery]);
-
-  const openProductModal = (product: Product) => {
-    const sortedVars = [...(product.product_variants || [])].sort(
-      (a, b) => a.price_ghc - b.price_ghc
-    );
-    setActiveProduct(product);
-    setSelectedVariantId(sortedVars[0]?.id ?? null);
-    setSelectedVariety(product.varieties?.[0] || "");
-    setSelectedPrep(product.prep_services?.[0] || "");
-    setModalQty(1);
-  };
-
-  const handleAddToCart = () => {
-    if (!activeProduct) return;
-    const variant = (activeProduct.product_variants || []).find(
-      (v) => v.id === selectedVariantId
-    );
-    if (!variant) return;
-
-    const key = `${activeProduct.id}|${variant.id}|${selectedVariety}|${selectedPrep}`;
-    setCart((prev) => {
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        return prev.map((item) =>
-          item.key === key ? { ...item, quantity: item.quantity + modalQty } : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          key,
-          productId: activeProduct.id,
-          productName: activeProduct.name,
-          variety: selectedVariety,
-          prepService: selectedPrep,
-          unitLabel: variant.unit_label,
-          priceGhc: Number(variant.price_ghc),
-          quantity: modalQty,
-        },
-      ];
-    });
-
-    setActiveProduct(null);
-    setCartOpen(true);
-  };
-
-  const updateCartQty = (key: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.key === key ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  };
-
-  const itemsSubtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.priceGhc * item.quantity, 0),
-    [cart]
-  );
-
-  const deliveryFee = useMemo(() => {
-    const found = CAPE_COAST_ZONES.find((z) => z.label === deliveryZone);
-    return found ? found.fee : 12;
-  }, [deliveryZone]);
-
-  const grandTotal = itemsSubtotal + (cart.length > 0 ? deliveryFee : 0);
-  const totalCartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
-
-  const handleCaptureGps = () => {
-    if (!navigator.geolocation) {
-      setCheckoutError("GPS location is not supported on this browser.");
-      return;
-    }
-    setLocatingGps(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocatingGps(false);
-      },
-      () => {
-        setLocatingGps(false);
-        setCheckoutError("Could not capture GPS pin. Please type your landmark clearly.");
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  };
-
-  const handlePlaceOrder = async (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setCheckoutError(null);
+    setError(null);
+    setBusy(true);
 
-    if (cart.length === 0) {
-      setCheckoutError("Your basket is empty.");
-      return;
+    try {
+      const res = await fetch("/api/customer-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "register",
+          fullName,
+          phone,
+          email,
+          password,
+          otpChannel,
+        }),
+      });
+      const data = await res.json();
+      setBusy(false);
+
+      if (!res.ok || !data.ok) {
+        setError(data.error || "Registration failed.");
+        return;
+      }
+
+      setOtpInfo(data.message);
+      setWhatsappOtpUrl(data.whatsappOtpUrl || null);
+      setMode("verify");
+    } catch {
+      setBusy(false);
+      setError("Network error during registration.");
     }
-    if (!customerName.trim() || !customerPhone.trim()) {
-      setCheckoutError("Please enter your full name and phone/WhatsApp number.");
-      return;
-    }
-
-    setSubmittingOrder(true);
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    const orderCode = `C2D-${randomNum}`;
-
-    const summaryWithRider = [
-      ...cart.map((c) => ({
-        productName: c.productName,
-        variety: c.variety || undefined,
-        prepService: c.prepService || undefined,
-        unitLabel: c.unitLabel,
-        priceGhc: c.priceGhc,
-        quantity: c.quantity,
-      })),
-      {
-        productName: "Rider Delivery Fee",
-        unitLabel: deliveryZone.split("(")[0].trim(),
-        priceGhc: deliveryFee,
-        quantity: 1,
-      },
-    ];
-
-    const googleMapsUrl = coords
-      ? `https://maps.google.com/?q=${coords.lat},${coords.lng}`
-      : null;
-
-    const { error } = await supabase.from("orders").insert({
-      order_code: orderCode,
-      customer_name: customerName.trim(),
-      customer_phone: customerPhone.trim(),
-      delivery_zone: deliveryZone,
-      landmark: landmark.trim() || null,
-      delivery_window: deliveryWindow,
-      items_summary: summaryWithRider,
-      subtotal_ghc: grandTotal,
-      rider_fee_ghc: deliveryFee,
-      status: "Awaiting MoMo Verification",
-      momo_transaction_id: momoTxnId.trim() || null,
-      payment_confirmed: false,
-      latitude: coords?.lat ?? null,
-      longitude: coords?.lng ?? null,
-      google_maps_url: googleMapsUrl,
-    });
-
-    setSubmittingOrder(false);
-
-    if (error) {
-      setCheckoutError(error.message);
-      return;
-    }
-
-    setCompletedOrderCode(orderCode);
-    setCart([]);
-    setMomoTxnId("");
   };
 
-  const handleTrackOrder = async (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const code = trackCodeInput.trim().toUpperCase();
-    if (!code) return;
+    setError(null);
+    setBusy(true);
 
-    setTrackingBusy(true);
-    setTrackError(null);
-    setTrackedOrder(null);
+    try {
+      const res = await fetch("/api/customer-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify_otp",
+          email,
+          otp: otpCode,
+        }),
+      });
+      const data = await res.json();
 
-    const { data, error } = await supabase
-      .from("orders")
-      .select(
-        "order_code, status, subtotal_ghc, delivery_zone, delivery_window, payment_confirmed, created_at"
-      )
-      .eq("order_code", code)
-      .maybeSingle();
+      if (!res.ok || !data.ok) {
+        setBusy(false);
+        setError(data.error || "Invalid OTP code.");
+        return;
+      }
 
-    setTrackingBusy(false);
+      await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
 
-    if (error || !data) {
-      setTrackError("Order code not found. Double-check your C2D-XXXX code.");
-      return;
+      setBusy(false);
+      onAuthenticated(data.profile);
+      onClose();
+    } catch {
+      setBusy(false);
+      setError("Network error verifying OTP.");
     }
-
-    setTrackedOrder(data as TrackedOrder);
   };
 
-  const handleSubmitReview = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reviewName.trim() || !reviewComment.trim()) return;
+    setError(null);
+    setBusy(true);
 
-    setSubmittingReview(true);
-    const { data, error } = await supabase
-      .from("reviews")
-      .insert({
-        customer_name: reviewName.trim(),
-        delivery_zone: reviewZone.trim() || null,
-        order_code: reviewOrderCode.trim().toUpperCase() || null,
-        rating: reviewRating,
-        comment: reviewComment.trim(),
-        is_visible: true,
-      })
-      .select()
-      .single();
+    try {
+      const res = await fetch("/api/customer-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "resolve_login",
+          identifier: loginIdentifier,
+        }),
+      });
+      const data = await res.json();
 
-    setSubmittingReview(false);
+      if (!res.ok || !data.ok) {
+        setBusy(false);
+        setError(data.error || "Account not found.");
+        return;
+      }
 
-    if (!error && data) {
-      setReviews((prev) => [data as CustomerReview, ...prev]);
-      setReviewComment("");
-      setReviewOrderCode("");
-      setReviewSubmitted(true);
-      setTimeout(() => setReviewSubmitted(false), 4000);
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: data.email,
+        password: loginPassword,
+      });
+
+      setBusy(false);
+
+      if (signInErr) {
+        setError("Incorrect password. Please try again.");
+        return;
+      }
+
+      onAuthenticated(data.profile);
+      onClose();
+    } catch {
+      setBusy(false);
+      setError("Network error signing in.");
     }
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 pb-20">
-      {/* Top Navigation Header */}
-      <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-md">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="bg-amber-400 text-emerald-950 font-black text-xs px-2 py-1 rounded-lg shrink-0">
-              C2D
-            </span>
-            <div className="truncate">
-              <h1 className="font-black text-base sm:text-lg tracking-tight leading-none">
-                CHOP2DOOR
-              </h1>
-              <p className="text-[10px] text-emerald-300 font-semibold truncate">
-                Kotokuraba &amp; Abura Market → Your Doorstep
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setTrackerOpen(true);
-                setTrackError(null);
-              }}
-              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
-            >
-              <PackageCheck className="w-4 h-4 text-amber-300" />
-              <span className="hidden md:inline">Track Order</span>
-            </button>
-
-            {customerUser ? (
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 bg-emerald-900 border border-emerald-700 text-amber-300 text-xs font-extrabold px-2.5 py-2 rounded-xl">
-                  <User className="w-3.5 h-3.5" />
-                  <span>{customerUser.fullName.split(" ")[0]}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await supabase.auth.signOut();
-                    setCustomerUser(null);
-                  }}
-                  title="Sign out"
-                  className="inline-flex items-center gap-1 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold px-2.5 py-2 rounded-xl transition"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Sign Out</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600 text-white text-xs font-extrabold px-2.5 sm:px-3 py-2 rounded-xl transition"
-              >
-                <User className="w-3.5 h-3.5 text-amber-300" />
-                <span>Sign In / Register</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setCompletedOrderCode(null);
-                setCartOpen(true);
-              }}
-              className="relative inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-xs px-3 py-2 rounded-xl transition shadow-xs"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span className="hidden sm:inline">Basket</span>
-              <span className="bg-emerald-950 text-amber-300 text-[11px] font-black px-1.5 py-0.2 rounded-full">
-                {totalCartCount}
-              </span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Hero Banner */}
-      <section className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 text-white px-4 py-8 sm:py-11">
-        <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-6 items-center">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold px-3 py-1 rounded-full">
-              <Sparkles className="w-3.5 h-3.5" />
-              Same-Day Cape Coast Market Errands &amp; Milling
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
-              Fresh Foodstuffs Measured, Milled &amp; Delivered to Your Door.
+    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden my-auto">
+        <div className="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-amber-400" />
+            <h2 className="font-extrabold text-base">
+              {mode === "verify"
+                ? "Verify Your 6-Digit OTP"
+                : mode === "register"
+                ? "Create CHOP2DOOR Account"
+                : "Customer Sign In"}
             </h2>
-            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-lg">
-              Order by Olunka, Cup, Rubber, or Tuber from Kotokuraba &amp; Abura Market. We
-              hand-pick, mill your corn/beans/groundnuts fresh, and deliver straight to UCC,
-              Abura, Pedu, Elmina, and Moree.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold">
-              <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />3 Daily Delivery Slots
-              </span>
-              <span className="bg-emerald-950/70 border border-emerald-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                Verified MoMo Checkout
-              </span>
-            </div>
           </div>
-
-          <div className="bg-emerald-950/60 border border-emerald-700/70 rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                {customerUser
-                  ? `Welcome back, ${customerUser.fullName}!`
-                  : "Faster Checkout with an Account"}
-              </span>
-              {!customerUser && (
-                <button
-                  type="button"
-                  onClick={() => setAuthModalOpen(true)}
-                  className="text-xs font-extrabold text-amber-300 underline hover:text-amber-200"
-                >
-                  Create Free Account →
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-emerald-100/85">
-              {customerUser
-                ? `Signed in with ${customerUser.email} (${customerUser.phone}). Your checkout details are auto-filled whenever you order.`
-                : "Register in 30 seconds with your Name, Phone Number, Gmail, and Password—verify via Gmail or Phone OTP, or browse and order right away as a guest."}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
-      </section>
 
-      {/* Main Catalog Section */}
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-        {/* Search & Category Pills */}
-        <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search maize, gari, palm oil, dried fish, groundnuts, beans, yam..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {categories.map((cat) => (
+        <div className="p-5 space-y-4">
+          {mode !== "verify" && (
+            <div className="grid grid-cols-2 gap-1.5 bg-stone-100 p-1 rounded-xl text-xs font-extrabold">
               <button
-                key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition ${
-                  selectedCategory === cat
+                onClick={() => {
+                  setMode("register");
+                  setError(null);
+                }}
+                className={`py-2 rounded-lg transition ${
+                  mode === "register"
                     ? "bg-emerald-900 text-amber-300"
-                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                    : "text-stone-600 hover:text-stone-900"
                 }`}
               >
-                {cat}
+                New Account
               </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Product Grid */}
-        {loading ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
-            Loading fresh Cape Coast market prices...
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
-            No foodstuffs match your search right now.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredProducts.map((product) => {
-              const sortedVariants = [...(product.product_variants || [])].sort(
-                (a, b) => a.price_ghc - b.price_ghc
-              );
-              const startingPrice = sortedVariants[0]?.price_ghc ?? 0;
-
-              return (
-                <div
-                  key={product.id}
-                  className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 hover:border-emerald-300 transition"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        {product.category && (
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                            {product.category}
-                          </span>
-                        )}
-                        <h3 className="font-extrabold text-base text-stone-900">
-                          {product.name}
-                        </h3>
-                      </div>
-
-                      <span
-                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${
-                          product.in_stock
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-700"
-                        }`}
-                      >
-                        {product.in_stock ? "In Stock" : "Out of Stock"}
-                      </span>
-                    </div>
-
-                    {product.notes && (
-                      <p className="text-xs text-stone-600 leading-relaxed">{product.notes}</p>
-                    )}
-
-                    {product.prep_services && product.prep_services.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {product.prep_services.map((prep) => (
-                          <span
-                            key={prep}
-                            className="bg-amber-50 border border-amber-200 text-amber-950 text-[10px] font-bold px-2 py-0.5 rounded"
-                          >
-                            {prep}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] text-stone-500 block">From</span>
-                      <span className="font-black text-base text-emerald-950">
-                        GH₵ {Number(startingPrice).toFixed(2)}
-                      </span>
-                      {sortedVariants[0]?.unit_label && (
-                        <span className="text-[11px] text-stone-500 ml-1">
-                          / {sortedVariants[0].unit_label}
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!product.in_stock || sortedVariants.length === 0}
-                      onClick={() => openProductModal(product)}
-                      className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 disabled:bg-stone-300 text-amber-300 disabled:text-stone-500 font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Select Size
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Customer Reviews Section */}
-        <section className="pt-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-black text-lg sm:text-xl text-emerald-950">
-                What Cape Coast Customers Say
-              </h2>
-              <p className="text-xs text-stone-500">
-                Verified feedback from UCC students, families, and busy professionals
-              </p>
-            </div>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-4">
-            {reviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-2"
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setError(null);
+                }}
+                className={`py-2 rounded-lg transition ${
+                  mode === "login"
+                    ? "bg-emerald-900 text-amber-300"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-3.5 h-3.5 ${
-                          star <= rev.rating
-                            ? "fill-amber-400 text-amber-400"
-                            : "fill-stone-200 text-stone-300"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  {rev.order_code && (
-                    <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded">
-                      Verified {rev.order_code}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-stone-700 leading-relaxed">
-                  &ldquo;{rev.comment}&rdquo;
-                </p>
-                <p className="text-[11px] font-extrabold text-stone-900">
-                  {rev.customer_name}
-                  {rev.delivery_zone ? ` • ${rev.delivery_zone}` : ""}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Leave a Review Form */}
-          <form
-            onSubmit={handleSubmitReview}
-            className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3 text-xs"
-          >
-            <h3 className="font-extrabold text-sm text-emerald-950">
-              Ordered from CHOP2DOOR recently? Share your experience
-            </h3>
-            {reviewSubmitted && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold p-3 rounded-xl">
-                Thank you! Your review has been posted.
-              </div>
-            )}
-            <div className="grid sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                required
-                placeholder="Your Name *"
-                value={reviewName}
-                onChange={(e) => setReviewName(e.target.value)}
-                className="border border-stone-300 rounded-xl px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Area (e.g. UCC Valco, Abura)"
-                value={reviewZone}
-                onChange={(e) => setReviewZone(e.target.value)}
-                className="border border-stone-300 rounded-xl px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Order Code (Optional, e.g. C2D-1234)"
-                value={reviewOrderCode}
-                onChange={(e) => setReviewOrderCode(e.target.value)}
-                className="border border-stone-300 rounded-xl px-3 py-2"
-              />
+                Sign In
+              </button>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-stone-700">Rating:</span>
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setReviewRating(star)}
-                  className="p-0.5"
-                >
-                  <Star
-                    className={`w-5 h-5 ${
-                      star <= reviewRating
-                        ? "fill-amber-400 text-amber-400"
-                        : "fill-stone-200 text-stone-300"
-                    }`}
+          )}
+
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold p-3 rounded-xl">
+              {error}
+            </div>
+          )}
+
+          {mode === "register" && (
+            <form onSubmit={handleRegister} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Full Name *</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Kwame Mensah"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl pl-9 pr-3 py-2.5"
                   />
-                </button>
-              ))}
-            </div>
-            <textarea
-              required
-              rows={2}
-              placeholder="Write your comment about freshness, milling, or delivery..."
-              value={reviewComment}
-              onChange={(e) => setReviewComment(e.target.value)}
-              className="w-full border border-stone-300 rounded-xl px-3 py-2"
-            />
-            <button
-              type="submit"
-              disabled={submittingReview}
-              className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl transition"
-            >
-              {submittingReview ? "Submitting..." : "Post Review"}
-            </button>
-          </form>
-        </section>
-      </main>
-
-      {/* Product Measurement & Prep Modal */}
-      {activeProduct && (
-        <div
-          onClick={() => setActiveProduct(null)}
-          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden space-y-4"
-          >
-            <div className="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-extrabold text-base">{activeProduct.name}</h3>
-                {activeProduct.category && (
-                  <span className="text-[11px] text-amber-300 font-semibold">
-                    {activeProduct.category}
-                  </span>
-                )}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveProduct(null)}
-                className="p-1 rounded-lg hover:bg-emerald-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="px-5 pb-5 space-y-4 text-xs">
               <div>
-                <label className="block font-extrabold text-stone-800 mb-1.5">
-                  1. Choose Measurement Unit *
-                </label>
+                <label className="block font-bold text-stone-700 mb-1">Phone Number *</label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="e.g. 024 123 4567"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl pl-9 pr-3 py-2.5"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Gmail Address *</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="e.g. kwame@gmail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl pl-9 pr-3 py-2.5"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Create Password *</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Minimum 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl pl-9 pr-3 py-2.5"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                <span className="block font-extrabold text-amber-950">
+                  Where should we send your 6-digit verification OTP?
+                </span>
                 <div className="grid grid-cols-2 gap-2">
-                  {[...(activeProduct.product_variants || [])]
-                    .sort((a, b) => a.price_ghc - b.price_ghc)
-                    .map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setSelectedVariantId(v.id)}
-                        className={`p-2.5 rounded-xl border text-left transition ${
-                          selectedVariantId === v.id
-                            ? "bg-emerald-900 text-white border-emerald-900"
-                            : "bg-stone-50 text-stone-800 border-stone-300 hover:bg-stone-100"
-                        }`}
-                      >
-                        <span className="font-bold block">{v.unit_label}</span>
-                        <span
-                          className={`font-black text-sm ${
-                            selectedVariantId === v.id ? "text-amber-300" : "text-emerald-800"
-                          }`}
-                        >
-                          GH₵ {Number(v.price_ghc).toFixed(2)}
-                        </span>
-                      </button>
-                    ))}
-                </div>
-              </div>
-
-              {activeProduct.varieties && activeProduct.varieties.length > 0 && (
-                <div>
-                  <label className="block font-extrabold text-stone-800 mb-1.5">
-                    2. Select Variety
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeProduct.varieties.map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setSelectedVariety(v)}
-                        className={`px-3 py-1.5 rounded-lg font-bold border ${
-                          selectedVariety === v
-                            ? "bg-emerald-800 text-white border-emerald-800"
-                            : "bg-white text-stone-700 border-stone-300"
-                        }`}
-                      >
-                        {v}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {activeProduct.prep_services && activeProduct.prep_services.length > 0 && (
-                <div>
-                  <label className="block font-extrabold text-stone-800 mb-1.5">
-                    3. Milling / Preparation Preference
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeProduct.prep_services.map((prep) => (
-                      <button
-                        key={prep}
-                        type="button"
-                        onClick={() => setSelectedPrep(prep)}
-                        className={`px-3 py-1.5 rounded-lg font-bold border ${
-                          selectedPrep === prep
-                            ? "bg-amber-400 text-emerald-950 border-amber-500"
-                            : "bg-white text-stone-700 border-stone-300"
-                        }`}
-                      >
-                        {prep}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                <span className="font-extrabold text-stone-800">Quantity:</span>
-                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setModalQty((q) => Math.max(1, q - 1))}
-                    className="w-8 h-8 rounded-lg bg-stone-200 flex items-center justify-center font-black"
+                    onClick={() => setOtpChannel("email")}
+                    className={`py-2 px-2.5 rounded-lg border font-bold flex items-center justify-center gap-1.5 transition ${
+                      otpChannel === "email"
+                        ? "bg-emerald-900 text-amber-300 border-emerald-900"
+                        : "bg-white text-stone-700 border-stone-300"
+                    }`}
                   >
-                    <Minus className="w-4 h-4" />
+                    <Mail className="w-3.5 h-3.5" />
+                    My Gmail
                   </button>
-                  <span className="font-black text-base w-6 text-center">{modalQty}</span>
+
                   <button
                     type="button"
-                    onClick={() => setModalQty((q) => q + 1)}
-                    className="w-8 h-8 rounded-lg bg-emerald-800 text-white flex items-center justify-center font-black"
+                    onClick={() => setOtpChannel("phone")}
+                    className={`py-2 px-2.5 rounded-lg border font-bold flex items-center justify-center gap-1.5 transition ${
+                      otpChannel === "phone"
+                        ? "bg-emerald-900 text-amber-300 border-emerald-900"
+                        : "bg-white text-stone-700 border-stone-300"
+                    }`}
                   >
-                    <Plus className="w-4 h-4" />
+                    <Phone className="w-3.5 h-3.5" />
+                    My Phone Number
                   </button>
                 </div>
               </div>
 
               <button
-                type="button"
-                onClick={handleAddToCart}
-                className="w-full bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold text-sm py-3 rounded-xl transition"
+                type="submit"
+                disabled={busy}
+                className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
               >
-                Add to Basket
+                {busy
+                  ? "Sending Verification Code..."
+                  : `Register & Send OTP to ${otpChannel === "email" ? "Gmail" : "Phone"}`}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </form>
+          )}
 
-      {/* Cart & Checkout Drawer */}
-      {cartOpen && (
-        <div
-          onClick={() => setCartOpen(false)}
-          className="fixed inset-0 z-50 bg-black/65 flex justify-end"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-lg h-full overflow-y-auto shadow-2xl flex flex-col justify-between"
-          >
-            <div>
-              <div className="sticky top-0 z-10 bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <ShoppingBag className="w-5 h-5 text-amber-400" />
-                  <h3 className="font-extrabold text-base">Your Market Basket &amp; Checkout</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCartOpen(false)}
-                  className="p-1 rounded-lg hover:bg-emerald-800"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-5 space-y-5 text-xs">
-                {completedOrderCode ? (
-                  <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 text-center space-y-3">
-                    <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
-                    <h4 className="font-black text-lg text-emerald-950">
-                      Order Recorded: {completedOrderCode}
-                    </h4>
-                    <p className="text-stone-700 leading-relaxed">
-                      Save your order code <strong>{completedOrderCode}</strong> to track live
-                      market shopping &amp; rider delivery status anytime.
-                    </p>
-                    <a
-                      href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(
-                        `Hello CHOP2DOOR! I just placed order *${completedOrderCode}* (${customerName}). Please confirm my MoMo payment.`
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl"
-                    >
-                      <MessageCircle className="w-4 h-4 text-amber-300" />
-                      Send Order Code on WhatsApp
-                    </a>
-                  </div>
-                ) : cart.length === 0 ? (
-                  <div className="py-16 text-center text-sm text-stone-500">
-                    Your market basket is empty. Add foodstuffs from the storefront to start!
-                  </div>
-                ) : (
-                  <>
-                    {/* Basket Items */}
-                    <div className="divide-y divide-stone-200 border border-stone-200 rounded-2xl px-3.5">
-                      {cart.map((item) => (
-                        <div
-                          key={item.key}
-                          className="py-3 flex items-center justify-between gap-2"
-                        >
-                          <div>
-                            <p className="font-extrabold text-stone-900">{item.productName}</p>
-                            <p className="text-[11px] text-stone-500">
-                              {[item.variety, item.prepService, item.unitLabel]
-                                .filter(Boolean)
-                                .join(" • ")}
-                            </p>
-                            <p className="font-bold text-emerald-800 mt-0.5">
-                              GH₵ {(item.priceGhc * item.quantity).toFixed(2)}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => updateCartQty(item.key, -1)}
-                              className="w-7 h-7 rounded-lg bg-stone-100 flex items-center justify-center font-bold"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="w-6 text-center font-extrabold">{item.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => updateCartQty(item.key, 1)}
-                              className="w-7 h-7 rounded-lg bg-emerald-800 text-white flex items-center justify-center font-bold"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateCartQty(item.key, -item.quantity)}
-                              className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg ml-1"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Checkout Details Form */}
-                    <form onSubmit={handlePlaceOrder} className="space-y-3.5">
-                      <div className="flex items-center justify-between">
-                        <h4 className="font-extrabold text-sm text-emerald-950">
-                          Delivery &amp; MoMo Payment Details
-                        </h4>
-                        {!customerUser && (
-                          <button
-                            type="button"
-                            onClick={() => setAuthModalOpen(true)}
-                            className="text-[11px] font-extrabold text-emerald-800 underline"
-                          >
-                            Sign In to Auto-Fill
-                          </button>
-                        )}
-                      </div>
-
-                      {checkoutError && (
-                        <div className="bg-red-50 border border-red-200 text-red-700 font-bold p-3 rounded-xl">
-                          {checkoutError}
-                        </div>
-                      )}
-
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block font-bold text-stone-700 mb-1">
-                            Full Name *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            placeholder="e.g. Ama Mensah"
-                            value={customerName}
-                            onChange={(e) => setCustomerName(e.target.value)}
-                            className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
-                          />
-                        </div>
-                        <div>
-                          <label className="block font-bold text-stone-700 mb-1">
-                            Phone / WhatsApp *
-                          </label>
-                          <input
-                            type="tel"
-                            required
-                            placeholder="e.g. 024 123 4567"
-                            value={customerPhone}
-                            onChange={(e) => setCustomerPhone(e.target.value)}
-                            className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-stone-700 mb-1">
-                          Cape Coast Delivery Zone *
-                        </label>
-                        <select
-                          value={deliveryZone}
-                          onChange={(e) => setDeliveryZone(e.target.value)}
-                          className="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-white font-semibold"
-                        >
-                          {CAPE_COAST_ZONES.map((z) => (
-                            <option key={z.label} value={z.label}>
-                              {z.label} (+GH₵ {z.fee})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-stone-700 mb-1">
-                          Delivery Time Slot *
-                        </label>
-                        <select
-                          value={deliveryWindow}
-                          onChange={(e) => setDeliveryWindow(e.target.value)}
-                          className="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-white font-semibold"
-                        >
-                          {DELIVERY_WINDOWS.map((w) => (
-                            <option key={w} value={w}>
-                              {w}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-stone-700 mb-1">
-                          Hostel / House Landmark &amp; Notes
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Valco Hall Block B, call on arrival"
-                          value={landmark}
-                          onChange={(e) => setLandmark(e.target.value)}
-                          className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleCaptureGps}
-                        disabled={locatingGps}
-                        className="w-full inline-flex items-center justify-center gap-1.5 bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 font-bold py-2.5 rounded-xl transition"
-                      >
-                        <Navigation className="w-3.5 h-3.5 text-emerald-700" />
-                        {coords
-                          ? `GPS Pin Attached (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}) ✓`
-                          : locatingGps
-                          ? "Capturing GPS Location..."
-                          : "Attach Live GPS Pin for Rider (Optional)"}
-                      </button>
-
-                      {/* MoMo Payment Instructions */}
-                      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2">
-                        <p className="font-extrabold text-amber-950">
-                          MTN MoMo Payment Instructions
-                        </p>
-                        <p className="text-stone-700">
-                          Send <strong>GH₵ {grandTotal.toFixed(2)}</strong> to{" "}
-                          <strong>{MOMO_NUMBER}</strong> ({MOMO_NAME}) and enter your Transaction
-                          ID below:
-                        </p>
-                        <input
-                          type="text"
-                          placeholder="Enter 11-digit MoMo Transaction ID (optional)"
-                          value={momoTxnId}
-                          onChange={(e) => setMomoTxnId(e.target.value)}
-                          className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2 font-bold"
-                        />
-                      </div>
-
-                      {/* Totals Summary */}
-                      <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-1.5">
-                        <div className="flex justify-between text-stone-600">
-                          <span>Market Items Subtotal</span>
-                          <span className="font-bold">GH₵ {itemsSubtotal.toFixed(2)}</span>
-                        </div>
-                        <div className="flex justify-between text-stone-600">
-                          <span>Rider Delivery Fee</span>
-                          <span className="font-bold">GH₵ {deliveryFee.toFixed(2)}</span>
-                        </div>
-                        <div className="flex justify-between text-sm font-black text-emerald-950 pt-1.5 border-t border-stone-200">
-                          <span>Grand Total</span>
-                          <span>GH₵ {grandTotal.toFixed(2)}</span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submittingOrder}
-                        className="w-full bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 text-amber-300 font-black text-sm py-3.5 rounded-xl transition"
-                      >
-                        {submittingOrder
-                          ? "Submitting Order..."
-                          : `Confirm Order • GH₵ ${grandTotal.toFixed(2)}`}
-                      </button>
-                    </form>
-                  </>
+          {mode === "verify" && (
+            <form onSubmit={handleVerifyOtp} className="space-y-3.5 text-xs">
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-950 p-3 rounded-xl space-y-1.5">
+                <p className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>{otpInfo}</span>
+                </p>
+                {whatsappOtpUrl && (
+                  <a
+                    href={whatsappOtpUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold py-2 px-3 rounded-lg transition"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    Open WhatsApp to View My 6-Digit OTP
+                  </a>
                 )}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* Order Status Tracker Modal */}
-      {trackerOpen && (
-        <div
-          onClick={() => setTrackerOpen(false)}
-          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
-          >
-            <div className="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
-              <span className="font-extrabold text-sm flex items-center gap-2">
-                <PackageCheck className="w-4 h-4 text-amber-400" />
-                Track Your CHOP2DOOR Order
-              </span>
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  Enter 6-Digit Verification OTP *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                  className="w-full text-center tracking-[0.4em] text-lg font-black border border-stone-300 rounded-xl px-4 py-3"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
+              >
+                {busy ? "Verifying..." : "Verify & Complete Registration"}
+              </button>
+
               <button
                 type="button"
-                onClick={() => setTrackerOpen(false)}
-                className="p-1 rounded-lg hover:bg-emerald-800"
+                onClick={() => setMode("register")}
+                className="w-full text-center text-stone-500 hover:text-stone-800 font-bold"
               >
-                <X className="w-4 h-4" />
+                ← Change Gmail or Phone Number
               </button>
-            </div>
+            </form>
+          )}
 
-            <div className="p-5 space-y-4 text-xs">
-              <form onSubmit={handleTrackOrder} className="flex gap-2">
+          {mode === "login" && (
+            <form onSubmit={handleLogin} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  Phone Number or Gmail *
+                </label>
                 <input
                   type="text"
                   required
-                  placeholder="Enter Order Code (e.g. C2D-1234)"
-                  value={trackCodeInput}
-                  onChange={(e) => setTrackCodeInput(e.target.value)}
-                  className="flex-1 border border-stone-300 rounded-xl px-3.5 py-2.5 uppercase font-extrabold"
+                  placeholder="024 123 4567 or kwame@gmail.com"
+                  value={loginIdentifier}
+                  onChange={(e) => setLoginIdentifier(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5"
                 />
-                <button
-                  type="submit"
-                  disabled={trackingBusy}
-                  className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl"
-                >
-                  {trackingBusy ? "..." : "Track"}
-                </button>
-              </form>
+              </div>
 
-              {trackError && <p className="text-red-600 font-bold">{trackError}</p>}
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Password *</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Enter your password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5"
+                />
+              </div>
 
-              {trackedOrder && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-base text-emerald-950">
-                      {trackedOrder.order_code}
-                    </span>
-                    <span className="bg-emerald-900 text-amber-300 font-extrabold px-2.5 py-1 rounded-full">
-                      {trackedOrder.status}
-                    </span>
-                  </div>
-                  <p className="text-stone-700">
-                    <strong>Area:</strong> {trackedOrder.delivery_zone}
-                  </p>
-                  <p className="text-stone-700">
-                    <strong>Slot:</strong> {trackedOrder.delivery_window}
-                  </p>
-                  <p className="text-stone-700">
-                    <strong>Total:</strong> GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)} (
-                    {trackedOrder.payment_confirmed ? "MoMo Verified ✓" : "Pending MoMo Check"})
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
+              >
+                {busy ? "Signing In..." : "Sign In to CHOP2DOOR"}
+              </button>
+            </form>
+          )}
         </div>
-      )}
-
-      {/* Customer Registration / OTP / Login Modal */}
-      <CustomerAuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={(profile) => {
-          setCustomerUser(profile);
-          setCustomerName(profile.fullName);
-          setCustomerPhone(profile.phone);
-          setReviewName(profile.fullName);
-        }}
-      />
+      </div>
     </div>
   );
 }
