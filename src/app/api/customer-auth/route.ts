@@ -1,10 +1,20 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    throw new Error(
+      "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server environment."
+    );
+  }
+
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 function normalizeGhanaPhone(raw: string) {
   const digits = raw.replace(/\D/g, "");
@@ -20,6 +30,7 @@ function toIntlGhanaPhone(localPhone: string) {
 
 export async function POST(req: Request) {
   try {
+    const supabaseAdmin = getSupabaseAdmin();
     const body = await req.json();
     const { action } = body;
 
@@ -45,7 +56,6 @@ export async function POST(req: Request) {
         );
       }
 
-      // Check if phone is already registered
       const { data: existingPhone } = await supabaseAdmin
         .from("customer_profiles")
         .select("id")
@@ -59,7 +69,19 @@ export async function POST(req: Request) {
         );
       }
 
-      // Create user in Supabase Auth (unconfirmed until OTP verified)
+      const { data: existingEmail } = await supabaseAdmin
+        .from("customer_profiles")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
+
+      if (existingEmail) {
+        return NextResponse.json(
+          { error: "This Gmail address is already registered. Please sign in instead." },
+          { status: 400 }
+        );
+      }
+
       const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
         email,
         password,
@@ -77,7 +99,7 @@ export async function POST(req: Request) {
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-      await supabaseAdmin.from("customer_profiles").insert({
+      const { error: profileErr } = await supabaseAdmin.from("customer_profiles").insert({
         id: created.user.id,
         full_name: fullName,
         phone_number: phone,
@@ -87,6 +109,13 @@ export async function POST(req: Request) {
         otp_expires_at: expiresAt,
         is_verified: false,
       });
+
+      if (profileErr) {
+        return NextResponse.json(
+          { error: `Profile setup error: ${profileErr.message}` },
+          { status: 400 }
+        );
+      }
 
       if (otpChannel === "email") {
         const { error: otpErr } = await supabaseAdmin.auth.signInWithOtp({
