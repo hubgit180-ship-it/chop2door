@@ -35,7 +35,7 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-const DEFAULT_ADMIN_PHONE = "0530462111";
+const DEFAULT_ADMIN_PHONE = "0506680765";
 // Place your logo inside the `public/` folder as `chop2door-logo.jpg`
 const LOGO_SRC = "/chop2door-logo.jpg";
 
@@ -382,7 +382,7 @@ export default function AdminDashboard() {
     setOtpSent(true);
     setOtpNotice({
       type: "success",
-      text: 'OTP generated! Tap "Send OTP to My WhatsApp" below to receive it on your registered phone.',
+      text: 'OTP generated! Tap "Open WhatsApp to View OTP" below to receive it on your registered phone.',
     });
     window.open(waUrl, "_blank", "noopener,noreferrer");
   };
@@ -1130,7 +1130,7 @@ export default function AdminDashboard() {
                   <input
                     type="tel"
                     required
-                    placeholder="e.g. 0530462111"
+                    placeholder="e.g. 0506680765"
                     value={verifyPhoneInput}
                     onChange={(e) => setVerifyPhoneInput(e.target.value)}
                     className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 font-bold"
