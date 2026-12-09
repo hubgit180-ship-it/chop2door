@@ -382,7 +382,7 @@ export default function AdminDashboard() {
     setOtpSent(true);
     setOtpNotice({
       type: "success",
-      text: 'OTP generated! Tap "Open WhatsApp to View OTP" below to receive it on your registered phone.',
+      text: 'OTP generated! Tap "Open WhatsApp to View OTP" below to receive it.',
     });
     window.open(waUrl, "_blank", "noopener,noreferrer");
   };
@@ -520,7 +520,7 @@ export default function AdminDashboard() {
     setCurrentPinInput("");
     setNewPinInput("");
     setConfirmPinInput("");
-    setAdminNotice({ type: "success", text: "Admin PIN & OTP phone updated." });
+    setAdminNotice({ type: "success", text: "Admin PIN & OTP settings updated." });
   };
 
   const toggleOrderStatus = async (order: Order, nextStatus: string) => {
@@ -1106,7 +1106,7 @@ export default function AdminDashboard() {
                   }}
                   className="text-xs font-extrabold text-emerald-800 hover:text-emerald-950 underline"
                 >
-                  Forgot PIN? Reset via Admin Number OTP
+                  Forgot PIN? Reset via WhatsApp OTP
                 </button>
               </div>
             </form>
@@ -1118,7 +1118,7 @@ export default function AdminDashboard() {
                   WhatsApp OTP PIN Reset
                 </p>
                 <p>
-                  Enter your registered admin phone number to receive a 6-digit OTP via WhatsApp.
+                  Enter your registered admin phone number to send a 6-digit OTP via WhatsApp.
                 </p>
               </div>
 
@@ -1130,7 +1130,7 @@ export default function AdminDashboard() {
                   <input
                     type="tel"
                     required
-                    placeholder="e.g. 0506680765"
+                    placeholder="Enter phone number"
                     value={verifyPhoneInput}
                     onChange={(e) => setVerifyPhoneInput(e.target.value)}
                     className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 font-bold"
@@ -1263,7 +1263,7 @@ export default function AdminDashboard() {
                 </span>
               </div>
               <p className="text-xs text-emerald-200/90">
-                {activeOrdersCount} active order(s) • {pendingMomoCount} pending MoMo check • OTP: {adminPhone}
+                {activeOrdersCount} active order(s) • {pendingMomoCount} pending MoMo check
               </p>
             </div>
           </div>
