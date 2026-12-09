@@ -1282,7 +1282,7 @@ export default function CustomerStorefront() {
               <strong className="text-amber-300 font-extrabold">JamilTech</strong>
             </span>
             <span className="text-[11px] text-emerald-400/70">
-              © {new Date().getFullYear()} CHOP2DOOR Markets.
+              © {new Date().getFullYear()} CHOP2DOOR Markets. All rights reserved.
             </span>
           </div>
         </div>
