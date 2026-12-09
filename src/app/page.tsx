@@ -28,6 +28,7 @@ const supabase = createClient(
 
 const MOMO_NUMBER = "0530462111";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
+const LOGO_SRC = "/chop2door-logo.png";
 
 type Variant = {
   id: number;
@@ -512,10 +513,11 @@ export default function CustomerStorefront() {
         <body style="font-family:'Segoe UI',Arial,sans-serif;background:#f5f5f4;padding:20px;color:#1c1917;">
           <div style="max-width:420px;margin:0 auto;background:#ffffff;border:1px solid #d6d3d1;border-radius:14px;padding:22px;">
             <div style="text-align:center;border-bottom:2px solid #064e3b;padding-bottom:12px;margin-bottom:14px;">
-              <div style="display:inline-block;background:#064e3b;color:#fbbf24;font-weight:900;font-size:12px;padding:3px 10px;border-radius:999px;letter-spacing:1px;">
+              <img src="${window.location.origin}${LOGO_SRC}" alt="CHOP2DOOR Logo" style="width:76px;height:76px;object-fit:contain;margin:0 auto 6px;display:block;border-radius:999px;" />
+              <div style="display:inline-block;background:#064e3b;color:#fbbf24;font-weight:900;font-size:11px;padding:3px 10px;border-radius:999px;letter-spacing:1px;">
                 OFFICIAL CUSTOMER RECEIPT
               </div>
-              <h1 style="margin:8px 0 2px;font-size:22px;color:#064e3b;">CHOP2DOOR</h1>
+              <h1 style="margin:6px 0 2px;font-size:22px;color:#064e3b;">CHOP2DOOR</h1>
               <p style="margin:0;font-size:11px;color:#57534e;">Fresh Market Foodstuffs &amp; Milling • Cape Coast, Ghana</p>
               <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM</p>
             </div>
@@ -676,8 +678,12 @@ export default function CustomerStorefront() {
       <header className="sticky top-0 z-40 bg-emerald-950/95 backdrop-blur-md text-white border-b border-emerald-800/80 shadow-lg">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-emerald-950 flex items-center justify-center font-black text-base shadow-md ring-2 ring-amber-300/40 shrink-0">
-              C2D
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/80 overflow-hidden shrink-0 flex items-center justify-center">
+              <img
+                src={LOGO_SRC}
+                alt="CHOP2DOOR Cape Coast Market Delivery Logo"
+                className="w-full h-full object-contain rounded-full"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -792,16 +798,25 @@ export default function CustomerStorefront() {
           {/* Right Highlight Card */}
           <div className="lg:col-span-5">
             <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-                    Daily Delivery Hours
-                  </span>
-                  <h2 className="font-black text-base text-white">
-                    10:00 AM – 7:00 PM Drop-off
-                  </h2>
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-300/70 overflow-hidden shrink-0">
+                    <img
+                      src={LOGO_SRC}
+                      alt="CHOP2DOOR Brand Emblem"
+                      className="w-full h-full object-contain rounded-full"
+                    />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                      Daily Delivery Hours
+                    </span>
+                    <h2 className="font-black text-base text-white">
+                      10:00 AM – 7:00 PM Drop-off
+                    </h2>
+                  </div>
                 </div>
-                <span className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
+                <span className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0">
                   Open for Orders
                 </span>
               </div>
@@ -1205,18 +1220,27 @@ export default function CustomerStorefront() {
       {/* Upgraded Footer Banner with JamilTech Credit */}
       <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-12">
         <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <div className="text-center sm:text-left space-y-1">
-            <div className="flex items-center justify-center sm:justify-start gap-2">
-              <span className="font-black text-base text-white">
-                CHOP<span className="text-amber-400">2</span>DOOR
-              </span>
-              <span className="text-[10px] font-bold bg-emerald-900 text-amber-300 px-2 py-0.5 rounded-full">
-                Cape Coast, Ghana
-              </span>
+          <div className="flex items-center gap-3 text-center sm:text-left">
+            <div className="w-11 h-11 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/70 overflow-hidden shrink-0 hidden sm:flex items-center justify-center">
+              <img
+                src={LOGO_SRC}
+                alt="CHOP2DOOR Logo"
+                className="w-full h-full object-contain rounded-full"
+              />
             </div>
-            <p className="text-emerald-300/80">
-              Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM).
-            </p>
+            <div className="space-y-1">
+              <div className="flex items-center justify-center sm:justify-start gap-2">
+                <span className="font-black text-base text-white">
+                  CHOP<span className="text-amber-400">2</span>DOOR
+                </span>
+                <span className="text-[10px] font-bold bg-emerald-900 text-amber-300 px-2 py-0.5 rounded-full">
+                  Cape Coast, Ghana
+                </span>
+              </div>
+              <p className="text-emerald-300/80">
+                Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM).
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-col sm:items-end gap-1.5 text-center sm:text-right">
