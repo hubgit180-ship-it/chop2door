@@ -20,6 +20,7 @@ import {
   Download,
   Receipt,
   Share2,
+  Phone,
 } from "lucide-react";
 import FlyerShareModal from "@/components/FlyerShareModal";
 
@@ -32,7 +33,6 @@ const WHATSAPP_NUMBER = "0506680765";
 const STORE_URL = "https://chop2door.markets";
 const MOMO_NUMBER = "0530462111";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
-// Place your logo inside the `public/` folder as `chop2door-logo.jpg`
 const LOGO_SRC = "/chop2door-logo.jpg";
 const FLYER_SRC = LOGO_SRC;
 
@@ -134,16 +134,13 @@ export default function CustomerStorefront() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Per-product selected options on cards
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number>>({});
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
 
-  // Flyer & Ad Modal
   const [flyerModalOpen, setFlyerModalOpen] = useState(false);
 
-  // Cart & Checkout
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -164,14 +161,12 @@ export default function CustomerStorefront() {
     waUrl: string;
   } | null>(null);
 
-  // Order Tracker & Receipt Generator Modal
   const [trackModalOpen, setTrackModalOpen] = useState(false);
   const [trackCodeInput, setTrackCodeInput] = useState("");
   const [trackingBusy, setTrackingBusy] = useState(false);
   const [trackError, setTrackError] = useState<string | null>(null);
   const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
 
-  // Customer Review Submission
   const [reviewName, setReviewName] = useState("");
   const [reviewZone, setReviewZone] = useState("UCC");
   const [reviewOrderCode, setReviewOrderCode] = useState("");
@@ -675,49 +670,43 @@ export default function CustomerStorefront() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col">
-      {/* Top Live Market Promo Ticker Banner */}
-      <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-emerald-950 text-[11px] sm:text-xs font-extrabold py-1.5 px-3 text-center tracking-wide shadow-xs">
-        <span className="inline-flex items-center justify-center gap-2 flex-wrap">
-          <span>🌾 Fresh from Kotokuraba &amp; Abura Markets</span>
-          <span className="hidden sm:inline">•</span>
-          <span>
-            ⚡ Same-Day Milling &amp; Doorstep Delivery (10:00 AM – 7:00 PM) across Cape Coast
-          </span>
-        </span>
+    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col pb-20 sm:pb-0">
+      {/* Compact Promo Ticker Banner */}
+      <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-emerald-950 text-[11px] sm:text-xs font-extrabold py-1.5 px-3 text-center tracking-wide">
+        <span>🌾 Fresh Market &amp; Milling • Daily Delivery 10 AM – 7 PM</span>
       </div>
 
-      {/* Glassmorphic Sticky Storefront Header */}
-      <header className="sticky top-0 z-40 bg-emerald-950/95 backdrop-blur-md text-white border-b border-emerald-800/80 shadow-lg">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/80 overflow-hidden shrink-0 flex items-center justify-center">
+      {/* Clean Sticky Storefront Header */}
+      <header className="sticky top-0 z-40 bg-emerald-950/95 backdrop-blur-md text-white border-b border-emerald-800/80 shadow-md">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/80 overflow-hidden shrink-0 flex items-center justify-center">
               <img
                 src={LOGO_SRC}
-                alt="CHOP2DOOR Cape Coast Market Delivery Logo"
+                alt="CHOP2DOOR Logo"
                 className="w-full h-full object-contain rounded-full"
               />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-black text-base sm:text-xl tracking-tight text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-base sm:text-xl tracking-tight text-white truncate">
                   CHOP<span className="text-amber-400">2</span>DOOR
                 </span>
-                <span className="hidden sm:inline-flex items-center gap-1 bg-emerald-800/90 border border-emerald-600/60 text-amber-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                <span className="bg-emerald-800/90 border border-emerald-600/60 text-amber-300 text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0">
                   CAPE COAST
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-200/90 font-medium">
+              <p className="hidden sm:block text-[11px] text-emerald-200/90 font-medium">
                 Clean Market Foodstuffs &amp; Fresh Milling • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setFlyerModalOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-amber-400/60 text-amber-300 text-xs font-extrabold px-3 py-2 rounded-xl transition"
+              className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-amber-400/60 text-amber-300 text-xs font-extrabold px-3 py-2 rounded-xl transition"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Share Flyer</span>
@@ -729,7 +718,7 @@ export default function CustomerStorefront() {
                 setTrackError(null);
                 setTrackModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
+              className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
             >
               <Receipt className="w-3.5 h-3.5 text-amber-400" />
               <span>Track / Receipt</span>
@@ -741,79 +730,95 @@ export default function CustomerStorefront() {
                 setPlacedOrderSuccess(null);
                 setCartOpen(true);
               }}
-              className="relative inline-flex items-center gap-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 text-xs sm:text-sm font-black px-3.5 py-2 rounded-xl shadow-md transition"
+              className="relative inline-flex items-center gap-1.5 sm:gap-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 text-xs sm:text-sm font-black px-3.5 py-2 rounded-xl shadow-md transition"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>Basket</span>
               {totalCartCount > 0 && (
-                <span className="bg-emerald-950 text-amber-300 text-[11px] font-black px-2 py-0.5 rounded-full">
+                <span className="bg-emerald-950 text-amber-300 text-[11px] font-black px-1.5 py-0.5 rounded-full">
                   {totalCartCount}
                 </span>
               )}
             </button>
           </div>
         </div>
+
+        {/* Mobile Quick Utility Strip (uncluttered single row for phones) */}
+        <div className="sm:hidden border-t border-emerald-800/70 bg-emerald-900/60 px-3.5 py-2 flex items-center justify-between gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setFlyerModalOpen(true)}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-950/80 border border-amber-400/40 text-amber-300 font-extrabold py-1.5 rounded-lg"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share Flyer</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTrackError(null);
+              setTrackModalOpen(true);
+            }}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg"
+          >
+            <Receipt className="w-3.5 h-3.5 text-amber-400" />
+            <span>Track / Receipt</span>
+          </button>
+        </div>
       </header>
 
-      {/* Upgraded Cape Coast Market Hero Banner */}
+      {/* Spacious, Mobile-First Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white">
-        <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-amber-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 w-80 h-80 rounded-full bg-emerald-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-400/15 blur-3xl" />
 
-        <div className="relative max-w-6xl mx-auto px-4 py-8 sm:py-12 grid lg:grid-cols-12 gap-6 items-center">
+        <div className="relative max-w-6xl mx-auto px-4 py-7 sm:py-12 grid lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-7 space-y-4">
-            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-xs border border-white/15 px-3 py-1 rounded-full text-xs font-bold text-amber-300">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Skip the Market Stress • Measured in Cups, Olunkas &amp; Rubbers</span>
+            <div className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold text-amber-300">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Cups, Olunkas &amp; Rubbers • Cape Coast</span>
             </div>
 
-            <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-black tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-black tracking-tight leading-[1.2]">
               Fresh Market Foodstuffs &amp;{" "}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-yellow-400">
                 Clean Corn &amp; Millet Milling
               </span>{" "}
-              Delivered to Your Door.
+              to Your Door.
             </h1>
 
             <p className="text-xs sm:text-sm text-emerald-100/90 max-w-xl leading-relaxed">
-              Order hand-sorted grains, beans, gari, tubers, dried fish, and palm oil from
-              Kotokuraba &amp; Abura markets—cleaned, milled to your texture, and delivered
-              between <strong>10:00 AM and 7:00 PM</strong> across Cape Coast &amp; neighboring towns.
+              Hand-sorted grains, beans, gari, tubers, fish &amp; palm oil from Kotokuraba &amp;
+              Abura markets—cleaned, milled, and delivered{" "}
+              <strong>10:00 AM – 7:00 PM</strong>.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
               <a
                 href="#market-catalog"
-                className="inline-flex items-center gap-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 font-black text-xs sm:text-sm px-5 py-3 rounded-xl shadow-lg transition"
+                className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 font-black text-sm px-5 py-3 rounded-xl shadow-lg transition"
               >
-                <span>Shop Fresh Market Items</span>
+                <span>Shop Market Items</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
 
-              <button
-                type="button"
-                onClick={() => setFlyerModalOpen(true)}
-                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-amber-300 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl transition"
+              <a
+                href={`tel:${MOMO_NUMBER}`}
+                className="sm:hidden inline-flex items-center justify-center gap-2 bg-white/10 border border-white/20 text-white font-bold text-xs px-4 py-2.5 rounded-xl"
               >
-                <Share2 className="w-4 h-4" />
-                <span>Flyer &amp; Share Ad</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setTrackError(null);
-                  setTrackModalOpen(true);
-                }}
-                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-xs sm:text-sm px-4 py-3 rounded-xl transition"
-              >
-                <Receipt className="w-4 h-4 text-amber-300" />
-                <span>Track Order / Generate Receipt</span>
-              </button>
+                <Phone className="w-3.5 h-3.5 text-amber-300" />
+                <span>Call: {MOMO_NUMBER} • WhatsApp: {WHATSAPP_NUMBER}</span>
+              </a>
             </div>
 
-            {/* Neighboring Towns & Delivery Fees Pills */}
-            <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {/* Compact Delivery Info on Phone; Full Zone Pills on Desktop */}
+            <div className="sm:hidden pt-1">
+              <span className="inline-block bg-emerald-950/75 border border-emerald-700/70 text-emerald-100 text-[11px] px-3 py-1.5 rounded-xl font-semibold">
+                🛵 Delivery: <strong>GH₵ 10 – 20</strong> (UCC, Abura, Kakumdo, Science, Effutu &amp; more)
+              </span>
+            </div>
+
+            <div className="hidden sm:flex pt-2 flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-emerald-300 font-bold mr-1">Delivery Rates:</span>
               {CAPE_COAST_ZONES.map((zone) => (
                 <span
@@ -826,8 +831,8 @@ export default function CustomerStorefront() {
             </div>
           </div>
 
-          {/* Right Highlight Card */}
-          <div className="lg:col-span-5">
+          {/* Highlight Card (hidden on mobile to prevent vertical bloat, visible on tablet/desktop) */}
+          <div className="hidden md:block lg:col-span-5">
             <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4">
               <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
                 <div className="flex items-center gap-3">
@@ -848,7 +853,7 @@ export default function CustomerStorefront() {
                   </div>
                 </div>
                 <span className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0">
-                  Open for Orders
+                  Open
                 </span>
               </div>
 
@@ -856,25 +861,25 @@ export default function CustomerStorefront() {
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
                   <p className="font-black text-amber-300 text-sm">100% Measured</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    Exact Cups, Olunkas, &amp; Rubbers—no market guesswork
+                    Exact Cups, Olunkas &amp; Rubbers
                   </p>
                 </div>
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
                   <p className="font-black text-amber-300 text-sm">Custom Prep</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    Washed, stone-picked, roasted, or milled smooth
+                    Washed, stone-picked, or milled smooth
                   </p>
                 </div>
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
                   <p className="font-black text-amber-300 text-sm">Instant Receipt</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    Generate &amp; print your receipt anytime with your order code
+                    Print or download anytime with order code
                   </p>
                 </div>
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
                   <p className="font-black text-amber-300 text-sm">9 Delivery Towns</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    UCC, Science, Abura, Kakumdo, Esuekyir, Ankaful, Effutu, C/poly &amp; Kotokuraba
+                    UCC, Science, Abura, Kakumdo, Effutu &amp; more
                   </p>
                 </div>
               </div>
@@ -884,16 +889,16 @@ export default function CustomerStorefront() {
       </section>
 
       {/* Main Catalog & Storefront */}
-      <main id="market-catalog" className="max-w-6xl w-full mx-auto px-4 py-8 space-y-10 flex-1">
-        {/* Search & Category Filter Bar */}
-        <section className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <main id="market-catalog" className="max-w-6xl w-full mx-auto px-3.5 sm:px-4 py-6 sm:py-8 space-y-6 sm:space-y-10 flex-1">
+        {/* Search & Horizontal Swipeable Categories */}
+        <section className="bg-white border border-stone-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
-              <h2 className="font-black text-lg sm:text-xl text-emerald-950">
+              <h2 className="font-black text-base sm:text-xl text-emerald-950">
                 Cape Coast Market Foodstuffs
               </h2>
-              <p className="text-xs text-stone-500">
-                Choose your preferred variety, prep/milling service, and market measurement
+              <p className="text-[11px] sm:text-xs text-stone-500">
+                Select variety, prep/milling, and measurement size
               </p>
             </div>
 
@@ -901,7 +906,7 @@ export default function CustomerStorefront() {
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search maize, gari, beans, palm oil, fish..."
+                placeholder="Search maize, gari, beans, fish..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
@@ -909,13 +914,14 @@ export default function CustomerStorefront() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          {/* Horizontal Scroll Strip on Mobile so it doesn't wrap into 4 rows */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition ${
+                className={`px-3.5 py-2 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   selectedCategory === cat
                     ? "bg-emerald-900 text-amber-300 shadow-xs"
                     : "bg-stone-100 text-stone-700 hover:bg-stone-200"
@@ -927,17 +933,17 @@ export default function CustomerStorefront() {
           </div>
         </section>
 
-        {/* Products Grid */}
+        {/* Products Grid with Extra Mobile Breathing Room */}
         {loading ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
-            Loading fresh market foodstuffs from Kotokuraba &amp; Abura...
+          <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center text-sm text-stone-500">
+            Loading fresh market foodstuffs...
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center text-sm text-stone-500">
-            No foodstuffs match your search. Try clearing the search box or switching category.
+          <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center text-sm text-stone-500">
+            No foodstuffs match your search.
           </div>
         ) : (
-          <section className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {filteredProducts.map((product) => {
               const sortedVars = [...(product.product_variants || [])].sort(
                 (a, b) => Number(a.price_ghc) - Number(b.price_ghc)
@@ -955,15 +961,15 @@ export default function CustomerStorefront() {
                       : "border-stone-200 opacity-70"
                   }`}
                 >
-                  <div className="space-y-3">
+                  <div className="space-y-3.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="space-y-1">
                         {product.category && (
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                          <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
                             {product.category}
                           </span>
                         )}
-                        <h3 className="font-black text-base text-stone-900 mt-1">
+                        <h3 className="font-black text-base sm:text-lg text-stone-900 leading-snug">
                           {product.name}
                         </h3>
                       </div>
@@ -975,7 +981,7 @@ export default function CustomerStorefront() {
                             : "bg-red-100 text-red-700"
                         }`}
                       >
-                        {product.in_stock ? "In Stock" : "Out of Stock"}
+                        {product.in_stock ? "In Stock" : "Out"}
                       </span>
                     </div>
 
@@ -985,7 +991,7 @@ export default function CustomerStorefront() {
 
                     {/* Varieties */}
                     {product.varieties && product.varieties.length > 0 && (
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <label className="block text-[11px] font-bold text-stone-600">
                           Variety:
                         </label>
@@ -1000,7 +1006,7 @@ export default function CustomerStorefront() {
                                 onClick={() =>
                                   setSelectedVarieties((prev) => ({ ...prev, [product.id]: v }))
                                 }
-                                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${
+                                className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition ${
                                   selected
                                     ? "bg-emerald-900 border-emerald-900 text-white"
                                     : "bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100"
@@ -1016,7 +1022,7 @@ export default function CustomerStorefront() {
 
                     {/* Prep / Milling Services */}
                     {product.prep_services && product.prep_services.length > 0 && (
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <label className="block text-[11px] font-bold text-stone-600">
                           Prep / Milling Option:
                         </label>
@@ -1028,7 +1034,7 @@ export default function CustomerStorefront() {
                               [product.id]: e.target.value,
                             }))
                           }
-                          className="w-full text-xs font-bold border border-stone-300 rounded-xl px-3 py-2 bg-stone-50"
+                          className="w-full text-xs font-bold border border-stone-300 rounded-xl px-3 py-2.5 bg-stone-50"
                         >
                           {product.prep_services.map((prep) => (
                             <option key={prep} value={prep}>
@@ -1041,11 +1047,11 @@ export default function CustomerStorefront() {
 
                     {/* Measurement Unit Selector */}
                     {sortedVars.length > 0 && (
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <label className="block text-[11px] font-bold text-stone-600">
                           Measurement Size:
                         </label>
-                        <div className="grid grid-cols-2 gap-1.5">
+                        <div className="grid grid-cols-2 gap-2">
                           {sortedVars.map((variant) => {
                             const isSelected = activeVar?.id === variant.id;
                             return (
@@ -1058,14 +1064,14 @@ export default function CustomerStorefront() {
                                     [product.id]: variant.id,
                                   }))
                                 }
-                                className={`text-left px-2.5 py-2 rounded-xl border text-xs transition ${
+                                className={`text-left px-3 py-2.5 rounded-xl border text-xs transition ${
                                   isSelected
                                     ? "bg-amber-50 border-amber-400 text-emerald-950 font-extrabold"
                                     : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
                                 }`}
                               >
                                 <span className="block truncate">{variant.unit_label}</span>
-                                <span className="text-[11px] font-black text-emerald-800">
+                                <span className="text-xs font-black text-emerald-800 mt-0.5 block">
                                   GH₵ {Number(variant.price_ghc).toFixed(2)}
                                 </span>
                               </button>
@@ -1077,10 +1083,10 @@ export default function CustomerStorefront() {
                   </div>
 
                   {/* Price & Add to Basket */}
-                  <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+                  <div className="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-3">
                     <div>
                       <span className="text-[10px] font-bold text-stone-400 uppercase block">
-                        Selected Price
+                        Price
                       </span>
                       <span className="text-lg font-black text-emerald-950">
                         GH₵ {activeVar ? Number(activeVar.price_ghc).toFixed(2) : "0.00"}
@@ -1091,7 +1097,7 @@ export default function CustomerStorefront() {
                       type="button"
                       disabled={!product.in_stock || !activeVar}
                       onClick={() => handleAddToCart(product)}
-                      className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-4 py-2.5 rounded-xl transition ${
+                      className={`inline-flex items-center justify-center gap-1.5 text-xs font-extrabold px-4 py-3 rounded-xl transition ${
                         !product.in_stock
                           ? "bg-stone-200 text-stone-500 cursor-not-allowed"
                           : addedFlashId === product.id
@@ -1119,24 +1125,24 @@ export default function CustomerStorefront() {
         )}
 
         {/* Customer Reviews Showcase & Submission */}
-        <section className="bg-white border border-stone-200 rounded-3xl p-5 sm:p-7 shadow-xs space-y-6">
+        <section className="bg-white border border-stone-200 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-4">
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
                 Verified Cape Coast Feedback
               </span>
               <h2 className="font-black text-lg sm:text-xl text-emerald-950">
                 What Our Customers Say
               </h2>
             </div>
-            <div className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full text-xs font-extrabold text-amber-950">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+            <div className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-amber-950 self-start sm:self-auto">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
               <span>Trusted across UCC, Abura &amp; Cape Coast</span>
             </div>
           </div>
 
           {reviews.length > 0 && (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {reviews.map((rev) => (
                 <div
                   key={rev.id}
@@ -1178,10 +1184,10 @@ export default function CustomerStorefront() {
             className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-3 text-xs"
           >
             <h3 className="font-extrabold text-sm text-emerald-950">
-              Ordered from CHOP2DOOR? Share Your Experience
+              Share Your Experience
             </h3>
 
-            <div className="grid sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <input
                 type="text"
                 required
@@ -1192,14 +1198,14 @@ export default function CustomerStorefront() {
               />
               <input
                 type="text"
-                placeholder="Area (e.g. UCC, Abura, Kakumdo)"
+                placeholder="Area (e.g. UCC, Abura)"
                 value={reviewZone}
                 onChange={(e) => setReviewZone(e.target.value)}
                 className="bg-white border border-stone-300 rounded-xl px-3 py-2.5"
               />
               <input
                 type="text"
-                placeholder="Order Code (optional, e.g. C2D-1234)"
+                placeholder="Order Code (optional)"
                 value={reviewOrderCode}
                 onChange={(e) => setReviewOrderCode(e.target.value)}
                 className="bg-white border border-stone-300 rounded-xl px-3 py-2.5"
@@ -1221,7 +1227,7 @@ export default function CustomerStorefront() {
               <input
                 type="text"
                 required
-                placeholder="Write a quick note about freshness, milling quality, or rider delivery..."
+                placeholder="Write a quick note about freshness or delivery..."
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 className="flex-1 bg-white border border-stone-300 rounded-xl px-3.5 py-2.5"
@@ -1229,7 +1235,7 @@ export default function CustomerStorefront() {
               <button
                 type="submit"
                 disabled={submittingReview}
-                className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-5 py-2.5 rounded-xl shrink-0 transition"
+                className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-5 py-3 rounded-xl shrink-0 transition"
               >
                 {submittingReview ? "Posting..." : "Post Review"}
               </button>
@@ -1248,11 +1254,11 @@ export default function CustomerStorefront() {
         </section>
       </main>
 
-      {/* Upgraded Footer Banner with JamilTech Credit */}
-      <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-12">
-        <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      {/* Footer */}
+      <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-10">
+        <div className="max-w-6xl mx-auto px-4 py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-3 text-center sm:text-left">
-            <div className="w-11 h-11 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/70 overflow-hidden shrink-0 hidden sm:flex items-center justify-center">
+            <div className="w-10 h-10 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/70 overflow-hidden shrink-0 hidden sm:flex items-center justify-center">
               <img
                 src={LOGO_SRC}
                 alt="CHOP2DOOR Logo"
@@ -1265,11 +1271,11 @@ export default function CustomerStorefront() {
                   CHOP<span className="text-amber-400">2</span>DOOR
                 </span>
                 <span className="text-[10px] font-bold bg-emerald-900 text-amber-300 px-2 py-0.5 rounded-full">
-                  Cape Coast, Ghana
+                  Cape Coast
                 </span>
               </div>
               <p className="text-emerald-300/80">
-                Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM) • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
+                10:00 AM – 7:00 PM Daily • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
               </p>
             </div>
           </div>
@@ -1280,11 +1286,35 @@ export default function CustomerStorefront() {
               <strong className="text-amber-300 font-extrabold">JamilTech</strong>
             </span>
             <span className="text-[11px] text-emerald-400/70">
-              © {new Date().getFullYear()} CHOP2DOOR Markets. All rights reserved.
+              © {new Date().getFullYear()} CHOP2DOOR Markets.
             </span>
           </div>
         </div>
       </footer>
+
+      {/* Mobile Floating Bottom Basket Bar (shows when items are in basket) */}
+      {totalCartCount > 0 && !cartOpen && (
+        <div className="sm:hidden fixed bottom-3 inset-x-3.5 z-40">
+          <button
+            type="button"
+            onClick={() => {
+              setPlacedOrderSuccess(null);
+              setCartOpen(true);
+            }}
+            className="w-full bg-emerald-950 border border-amber-400/60 text-white px-4 py-3.5 rounded-2xl shadow-2xl flex items-center justify-between"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="bg-amber-400 text-emerald-950 font-black text-xs px-2.5 py-1 rounded-full">
+                {totalCartCount}
+              </span>
+              <span className="font-extrabold text-sm">View Basket &amp; Checkout</span>
+            </div>
+            <span className="font-black text-amber-300 text-sm">
+              GH₵ {itemsSubtotal.toFixed(2)}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Basket & MoMo Checkout Drawer */}
       {cartOpen && (
@@ -1294,7 +1324,7 @@ export default function CustomerStorefront() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-md h-full overflow-y-auto p-5 flex flex-col justify-between space-y-5 shadow-2xl"
+            className="bg-white w-full max-w-md h-full overflow-y-auto p-4 sm:p-5 flex flex-col justify-between space-y-5 shadow-2xl"
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-stone-200 pb-3">
@@ -1307,7 +1337,7 @@ export default function CustomerStorefront() {
                 <button
                   type="button"
                   onClick={() => setCartOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-stone-100"
+                  className="p-2 rounded-lg hover:bg-stone-100"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1334,7 +1364,7 @@ export default function CustomerStorefront() {
                       className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-900 font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
                     >
                       <Printer className="w-3.5 h-3.5 text-emerald-800" />
-                      Print / PDF Receipt
+                      Print / PDF
                     </button>
 
                     <button
@@ -1343,7 +1373,7 @@ export default function CustomerStorefront() {
                       className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-900 font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
                     >
                       <Download className="w-3.5 h-3.5 text-emerald-800" />
-                      Download Receipt
+                      Download
                     </button>
                   </div>
 
@@ -1354,7 +1384,7 @@ export default function CustomerStorefront() {
                     className="w-full inline-flex items-center justify-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold text-xs py-3 px-4 rounded-xl transition"
                   >
                     <MessageCircle className="w-4 h-4 text-amber-300" />
-                    Send Order Receipt on WhatsApp ({WHATSAPP_NUMBER})
+                    Send Receipt on WhatsApp ({WHATSAPP_NUMBER})
                   </a>
                 </div>
               ) : cart.length === 0 ? (
@@ -1388,7 +1418,7 @@ export default function CustomerStorefront() {
                           <button
                             type="button"
                             onClick={() => updateCartQty(item.key, -1)}
-                            className="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 flex items-center justify-center"
+                            className="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 flex items-center justify-center"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -1396,7 +1426,7 @@ export default function CustomerStorefront() {
                           <button
                             type="button"
                             onClick={() => updateCartQty(item.key, 1)}
-                            className="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 flex items-center justify-center"
+                            className="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 flex items-center justify-center"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -1405,7 +1435,7 @@ export default function CustomerStorefront() {
                             onClick={() => updateCartQty(item.key, -item.quantity)}
                             className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
@@ -1516,7 +1546,7 @@ export default function CustomerStorefront() {
                         placeholder="MoMo Transaction ID (optional)"
                         value={momoTxnId}
                         onChange={(e) => setMomoTxnId(e.target.value)}
-                        className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2"
+                        className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2.5"
                       />
                       <label className="flex items-center justify-center gap-1.5 bg-white border border-dashed border-amber-400 rounded-xl py-2.5 px-3 cursor-pointer font-bold text-amber-950 hover:bg-amber-100/50">
                         <Upload className="w-3.5 h-3.5" />
@@ -1571,37 +1601,37 @@ export default function CustomerStorefront() {
       {trackModalOpen && (
         <div
           onClick={() => setTrackModalOpen(false)}
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3.5 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
           >
-            <div className="px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between shrink-0">
+            <div className="px-4 sm:px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between shrink-0">
               <span className="font-extrabold text-sm flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-amber-400" />
-                Track Order &amp; Generate Receipt
+                Track Order &amp; Receipt
               </span>
               <button
                 type="button"
                 onClick={() => setTrackModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-emerald-800"
+                className="p-1.5 rounded-lg hover:bg-emerald-800"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs overflow-y-auto">
+            <div className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto">
               <p className="text-stone-600">
                 Enter your CHOP2DOOR order number (e.g. <strong>C2D-4821</strong>) to check your
-                delivery status and print or download your official receipt.
+                delivery status and print or download your receipt.
               </p>
 
-              <form onSubmit={handleTrackOrder} className="flex gap-2">
+              <form onSubmit={handleTrackOrder} className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   required
-                  placeholder="Enter Order Number (e.g. C2D-4821)"
+                  placeholder="Order Number (e.g. C2D-4821)"
                   value={trackCodeInput}
                   onChange={(e) => setTrackCodeInput(e.target.value)}
                   className="flex-1 uppercase font-extrabold border border-stone-300 rounded-xl px-3.5 py-2.5"
@@ -1620,7 +1650,7 @@ export default function CustomerStorefront() {
               )}
 
               {trackedOrder && (
-                <div className="bg-stone-50 border border-stone-300 rounded-2xl p-4 space-y-3">
+                <div className="bg-stone-50 border border-stone-300 rounded-2xl p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-stone-200 pb-2.5">
                     <div>
                       <span className="text-[10px] font-extrabold uppercase text-emerald-700 block">
@@ -1635,7 +1665,7 @@ export default function CustomerStorefront() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-[11px] bg-white border border-stone-200 rounded-xl p-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] bg-white border border-stone-200 rounded-xl p-3">
                     <div>
                       <span className="text-stone-500 block">Customer</span>
                       <strong className="text-stone-900">{trackedOrder.customer_name}</strong>
@@ -1657,7 +1687,7 @@ export default function CustomerStorefront() {
                       <strong className="text-stone-900">{trackedOrder.delivery_window}</strong>
                     </div>
                     {trackedOrder.landmark && (
-                      <div className="col-span-2">
+                      <div className="sm:col-span-2">
                         <span className="text-stone-500 block">Landmark</span>
                         <strong className="text-stone-900">{trackedOrder.landmark}</strong>
                       </div>
@@ -1720,7 +1750,7 @@ export default function CustomerStorefront() {
                       className="inline-flex items-center justify-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      Print / Save PDF
+                      Print / PDF
                     </button>
 
                     <button
@@ -1729,7 +1759,7 @@ export default function CustomerStorefront() {
                       className="inline-flex items-center justify-center gap-1.5 bg-stone-800 hover:bg-stone-700 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl transition"
                     >
                       <Download className="w-3.5 h-3.5 text-amber-300" />
-                      Download Receipt
+                      Download
                     </button>
                   </div>
                 </div>
