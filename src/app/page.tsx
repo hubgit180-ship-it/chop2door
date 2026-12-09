@@ -19,17 +19,22 @@ import {
   Printer,
   Download,
   Receipt,
+  Share2,
 } from "lucide-react";
+import FlyerShareModal from "@/components/FlyerShareModal";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+const WHATSAPP_NUMBER = "0506680765";
+const STORE_URL = "https://chop2door.markets";
 const MOMO_NUMBER = "0530462111";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
 // Place your logo inside the `public/` folder as `chop2door-logo.jpg`
 const LOGO_SRC = "/chop2door-logo.jpg";
+const FLYER_SRC = LOGO_SRC;
 
 type Variant = {
   id: number;
@@ -135,6 +140,9 @@ export default function CustomerStorefront() {
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
 
+  // Flyer & Ad Modal
+  const [flyerModalOpen, setFlyerModalOpen] = useState(false);
+
   // Cart & Checkout
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -170,7 +178,10 @@ export default function CustomerStorefront() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
-  const [reviewNotice, setReviewNotice] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     const fetchStoreData = async () => {
@@ -423,7 +434,7 @@ export default function CustomerStorefront() {
       `*Total Paid:* GH₵ ${grandTotal.toFixed(2)}\n\n` +
       `*Items:*\n${itemsLines}`;
 
-    const waUrl = `https://wa.me/${toGhanaIntlPhone(MOMO_NUMBER)}?text=${encodeURIComponent(
+    const waUrl = `https://wa.me/${toGhanaIntlPhone(WHATSAPP_NUMBER)}?text=${encodeURIComponent(
       waMsg
     )}`;
 
@@ -520,7 +531,7 @@ export default function CustomerStorefront() {
               </div>
               <h1 style="margin:6px 0 2px;font-size:22px;color:#064e3b;">CHOP2DOOR</h1>
               <p style="margin:0;font-size:11px;color:#57534e;">Fresh Market Foodstuffs &amp; Milling • Cape Coast, Ghana</p>
-              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM</p>
+              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM • WhatsApp: ${WHATSAPP_NUMBER}</p>
             </div>
 
             <div style="background:#f5f5f4;border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:14px;line-height:1.6;">
@@ -565,7 +576,7 @@ export default function CustomerStorefront() {
 
             <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#78716c;">
               Thank you for shopping with CHOP2DOOR Cape Coast!<br/>
-              MoMo: ${MOMO_NUMBER} (${MOMO_NAME})
+              MoMo: ${MOMO_NUMBER} (${MOMO_NAME}) • WhatsApp: ${WHATSAPP_NUMBER}
             </p>
           </div>
           <script>window.onload = function() { window.print(); }</script>
@@ -605,6 +616,7 @@ export default function CustomerStorefront() {
       `GRAND TOTAL    : GHC ${Number(order.subtotal_ghc).toFixed(2)}`,
       "==========================================",
       "Deliveries Daily: 10:00 AM - 7:00 PM",
+      `WhatsApp       : ${WHATSAPP_NUMBER}`,
       `MoMo Number    : ${MOMO_NUMBER} (${MOMO_NAME})`,
     ]
       .filter(Boolean)
@@ -696,12 +708,21 @@ export default function CustomerStorefront() {
                 </span>
               </div>
               <p className="text-[11px] text-emerald-200/90 font-medium">
-                Clean Market Foodstuffs &amp; Fresh Milling
+                Clean Market Foodstuffs &amp; Fresh Milling • {WHATSAPP_NUMBER}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFlyerModalOpen(true)}
+              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-amber-400/60 text-amber-300 text-xs font-extrabold px-3 py-2 rounded-xl transition"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share Flyer</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -768,6 +789,15 @@ export default function CustomerStorefront() {
                 <span>Shop Fresh Market Items</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
+
+              <button
+                type="button"
+                onClick={() => setFlyerModalOpen(true)}
+                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-amber-300 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl transition"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Flyer &amp; Share Ad</span>
+              </button>
 
               <button
                 type="button"
@@ -1239,7 +1269,7 @@ export default function CustomerStorefront() {
                 </span>
               </div>
               <p className="text-emerald-300/80">
-                Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM).
+                Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM) • WhatsApp: {WHATSAPP_NUMBER}
               </p>
             </div>
           </div>
@@ -1324,7 +1354,7 @@ export default function CustomerStorefront() {
                     className="w-full inline-flex items-center justify-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold text-xs py-3 px-4 rounded-xl transition"
                   >
                     <MessageCircle className="w-4 h-4 text-amber-300" />
-                    Send Order Receipt on WhatsApp
+                    Send Order Receipt on WhatsApp ({WHATSAPP_NUMBER})
                   </a>
                 </div>
               ) : cart.length === 0 ? (
@@ -1708,6 +1738,15 @@ export default function CustomerStorefront() {
           </div>
         </div>
       )}
+
+      {/* Flyer & Advertisement Share Modal */}
+      <FlyerShareModal
+        open={flyerModalOpen}
+        onClose={() => setFlyerModalOpen(false)}
+        flyerImagePath={FLYER_SRC}
+        whatsappNumber={WHATSAPP_NUMBER}
+        storeUrl={STORE_URL}
+      />
     </div>
   );
 }
