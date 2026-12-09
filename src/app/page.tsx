@@ -134,7 +134,7 @@ export default function CustomerStorefront() {
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Customer OTP Auth State (separate from Admin)
+  // Customer Sign In / Sign Up State (separate from Admin)
   const [customerUser, setCustomerUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
@@ -185,23 +185,27 @@ export default function CustomerStorefront() {
     text: string;
   } | null>(null);
 
-  // Sync Supabase Auth session & prefill phone if signed in with phone OTP
+  // Sync Supabase Auth session & auto-fill Name / Phone on return or registration
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data?.user) {
-        setCustomerUser(data.user);
-        if (data.user.phone && !customerPhone) {
-          setCustomerPhone(data.user.phone);
-        }
+    const applyUserProfile = (u: User | null) => {
+      setCustomerUser(u);
+      if (!u) return;
+      const savedName = u.user_metadata?.full_name;
+      if (savedName) {
+        setCustomerName((prev) => prev || savedName);
+        setReviewName((prev) => prev || savedName);
       }
+      if (u.phone) {
+        setCustomerPhone((prev) => prev || u.phone!);
+      }
+    };
+
+    supabase.auth.getUser().then(({ data }) => {
+      applyUserProfile(data?.user ?? null);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const u = session?.user ?? null;
-      setCustomerUser(u);
-      if (u?.phone && !customerPhone) {
-        setCustomerPhone(u.phone);
-      }
+      applyUserProfile(session?.user ?? null);
     });
 
     return () => {
@@ -260,7 +264,10 @@ export default function CustomerStorefront() {
   };
 
   const customerLabel =
-    customerUser?.email || customerUser?.phone || (customerUser ? "Customer" : null);
+    customerUser?.user_metadata?.full_name ||
+    customerUser?.email ||
+    customerUser?.phone ||
+    (customerUser ? "Account" : null);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -744,7 +751,7 @@ export default function CustomerStorefront() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Desktop Customer OTP Sign-In / Account Pill */}
+            {/* Desktop Customer Sign In / Sign Up or Account Pill */}
             {customerUser ? (
               <div className="hidden md:inline-flex items-center gap-1.5 bg-emerald-900/90 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl">
                 <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -765,7 +772,7 @@ export default function CustomerStorefront() {
                 className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
               >
                 <UserCheck className="w-3.5 h-3.5 text-amber-400" />
-                <span>OTP Sign In</span>
+                <span>Sign In / Sign Up</span>
               </button>
             )}
 
@@ -820,7 +827,7 @@ export default function CustomerStorefront() {
           >
             <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span className="truncate">
-              {customerUser ? `${customerLabel} (Out)` : "OTP Sign In"}
+              {customerUser ? `${customerLabel} (Out)` : "Sign In / Sign Up"}
             </span>
           </button>
 
@@ -1517,26 +1524,26 @@ export default function CustomerStorefront() {
                     ))}
                   </div>
 
-                  {/* Optional OTP Verification Banner inside Checkout */}
+                  {/* Customer Sign In / Sign Up Banner inside Checkout */}
                   <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
                     {customerUser ? (
                       <div className="flex items-center gap-2 min-w-0 text-emerald-950">
                         <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                         <span className="truncate font-bold">
-                          Verified via OTP: {customerLabel}
+                          Signed in as: {customerLabel}
                         </span>
                       </div>
                     ) : (
                       <>
                         <span className="text-emerald-950 font-semibold">
-                          Want OTP verification on your email/phone?
+                          Sign in or register with phone/email to save your orders:
                         </span>
                         <button
                           type="button"
                           onClick={() => setAuthModalOpen(true)}
                           className="shrink-0 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-3 py-1.5 rounded-lg transition"
                         >
-                          Verify OTP
+                          Sign In / Sign Up
                         </button>
                       </>
                     )}
@@ -1868,14 +1875,19 @@ export default function CustomerStorefront() {
         </div>
       )}
 
-      {/* Customer Email / Phone OTP Modal */}
+      {/* Customer Sign In / Sign Up Modal */}
       <CustomerAuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={(user) => {
           setCustomerUser(user);
-          if (user?.phone && !customerPhone) {
-            setCustomerPhone(user.phone);
+          const savedName = user?.user_metadata?.full_name;
+          if (savedName) {
+            setCustomerName((prev) => prev || savedName);
+            setReviewName((prev) => prev || savedName);
+          }
+          if (user?.phone) {
+            setCustomerPhone((prev) => prev || user.phone!);
           }
         }}
       />
