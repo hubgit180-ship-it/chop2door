@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import {
-  Lock,
   Unlock,
   RefreshCw,
   CheckCircle2,
@@ -16,7 +15,6 @@ import {
   Copy,
   Check,
   Search,
-  AlertCircle,
   Eye,
   EyeOff,
   X,
@@ -29,7 +27,6 @@ import {
   KeyRound,
   Smartphone,
   Star,
-  UserCheck,
   Sparkles,
 } from "lucide-react";
 
@@ -39,6 +36,8 @@ const supabase = createClient(
 );
 
 const DEFAULT_ADMIN_PHONE = "0530462111";
+// Place your logo inside the `public/` folder as `chop2door-logo.jpg`
+const LOGO_SRC = "/chop2door-logo.jpg";
 
 type OrderItemSummary = {
   productName: string;
@@ -1025,7 +1024,7 @@ export default function AdminDashboard() {
     (o) => !o.payment_confirmed && o.status !== "Cancelled"
   ).length;
 
-  // LOCKED SCREEN (Upgraded Emerald + Gold Styling Matching Customer Page)
+  // LOCKED SCREEN
   if (!unlocked) {
     return (
       <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
@@ -1034,8 +1033,12 @@ export default function AdminDashboard() {
 
         <div className="relative bg-white/95 backdrop-blur-md border border-emerald-200/70 w-full max-w-md rounded-3xl shadow-2xl p-6 sm:p-8 space-y-5">
           <div className="text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-emerald-950 flex items-center justify-center mx-auto shadow-md ring-4 ring-amber-200/60">
-              <Lock className="w-6 h-6" />
+            <div className="w-24 h-24 rounded-full bg-white p-1 mx-auto shadow-lg ring-4 ring-amber-400/70 overflow-hidden flex items-center justify-center">
+              <img
+                src={LOGO_SRC}
+                alt="CHOP2DOOR Cape Coast Market Delivery Logo"
+                className="w-full h-full object-contain rounded-full"
+              />
             </div>
             <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full">
               <Sparkles className="w-3 h-3 text-amber-500" />
@@ -1243,8 +1246,12 @@ export default function AdminDashboard() {
       <header className="sticky top-0 z-30 bg-emerald-950/95 backdrop-blur-md text-white border-b border-emerald-800/80 shadow-lg print:hidden">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-emerald-950 flex items-center justify-center font-black text-base shadow-md shrink-0">
-              C2D
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/80 overflow-hidden shrink-0 flex items-center justify-center">
+              <img
+                src={LOGO_SRC}
+                alt="CHOP2DOOR Cape Coast Market Delivery Logo"
+                className="w-full h-full object-contain rounded-full"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -2236,13 +2243,22 @@ export default function AdminDashboard() {
       {/* Admin Footer Matching Customer Page */}
       <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-12 print:hidden">
         <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="text-center sm:text-left">
-            <span className="font-black text-sm text-white">
-              CHOP<span className="text-amber-400">2</span>DOOR
-            </span>{" "}
-            <span className="text-emerald-300/80">
-              • Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
-            </span>
+          <div className="flex items-center gap-2.5 text-center sm:text-left">
+            <div className="w-9 h-9 rounded-full bg-white p-0.5 shadow-sm ring-1 ring-amber-400/70 overflow-hidden shrink-0 hidden sm:flex items-center justify-center">
+              <img
+                src={LOGO_SRC}
+                alt="CHOP2DOOR Logo"
+                className="w-full h-full object-contain rounded-full"
+              />
+            </div>
+            <div>
+              <span className="font-black text-sm text-white">
+                CHOP<span className="text-amber-400">2</span>DOOR
+              </span>{" "}
+              <span className="text-emerald-300/80">
+                • Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
+              </span>
+            </div>
           </div>
           <span className="inline-flex items-center gap-1.5 bg-white/5 border border-white/10 px-3 py-1 rounded-full text-[11px] text-emerald-200">
             <span>Powered &amp; Engineered by</span>
