@@ -8,6 +8,7 @@ type Props = {
   onClose: () => void;
   flyerImagePath?: string;
   whatsappNumber?: string;
+  callNumber?: string;
   storeUrl?: string;
 };
 
@@ -16,6 +17,7 @@ export default function FlyerShareModal({
   onClose,
   flyerImagePath = "/chop2door-logo.jpg",
   whatsappNumber = "0506680765",
+  callNumber = "0530462111",
   storeUrl = "https://chop2door.markets",
 }: Props) {
   const [imgMissing, setImgMissing] = useState(false);
@@ -35,9 +37,10 @@ export default function FlyerShareModal({
     `🕒 *Daily Delivery Hours:* 10:00 AM – 7:00 PM\n` +
     `💳 Easy Mobile Money checkout & instant printable/downloadable receipts!\n\n` +
     `🛒 *Order Online Here:* ${activeUrl}\n` +
-    `📞 *WhatsApp / Call:* ${whatsappNumber}`;
+    `💬 *WhatsApp:* ${whatsappNumber}\n` +
+    `📞 *Call / MoMo:* ${callNumber}`;
 
-  const handleDownloadFlyer = async () => {
+  const triggerFlyerDownload = async () => {
     try {
       const response = await fetch(flyerImagePath);
       const blob = await response.blob();
@@ -59,32 +62,62 @@ export default function FlyerShareModal({
     }
   };
 
-  const handleWhatsAppShare = async () => {
-    if (typeof navigator !== "undefined" && navigator.share && navigator.canShare) {
-      try {
-        const res = await fetch(flyerImagePath);
-        const blob = await res.blob();
-        const file = new File([blob], "CHOP2DOOR-Flyer.jpg", {
-          type: blob.type || "image/jpeg",
+  const handleWhatsAppShareTogether = async () => {
+    try {
+      const res = await fetch(flyerImagePath);
+      const blob = await res.blob();
+      const file = new File([blob], "CHOP2DOOR-Flyer.jpg", {
+        type: blob.type || "image/jpeg",
+      });
+
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.share &&
+        navigator.canShare &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          title: "CHOP2DOOR Cape Coast Delivery",
+          text: adMessage,
+          files: [file],
         });
-        if (navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            title: "CHOP2DOOR Cape Coast Delivery",
-            text: adMessage,
-            files: [file],
-          });
-          return;
-        }
-      } catch {
-        // Fallback to WhatsApp share link below
+        return;
       }
+    } catch {
+      // Fall through to download + WhatsApp text share if file share sheet is unavailable
     }
 
+    await triggerFlyerDownload();
     const waUrl = `https://wa.me/?text=${encodeURIComponent(adMessage)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
-  const handleFacebookShare = () => {
+  const handleFacebookShareTogether = async () => {
+    try {
+      const res = await fetch(flyerImagePath);
+      const blob = await res.blob();
+      const file = new File([blob], "CHOP2DOOR-Flyer.jpg", {
+        type: blob.type || "image/jpeg",
+      });
+
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.share &&
+        navigator.canShare &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          title: "CHOP2DOOR Cape Coast Delivery",
+          text: adMessage,
+          files: [file],
+        });
+        return;
+      }
+    } catch {
+      // Fall through to Facebook sharer URL
+    }
+
+    await triggerFlyerDownload();
     const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
       activeUrl
     )}&quote=${encodeURIComponent(adMessage)}`;
@@ -136,7 +169,8 @@ export default function FlyerShareModal({
               />
             ) : (
               <p className="text-amber-300 font-bold py-8 text-center">
-                Make sure <strong>chop2door-logo.jpg</strong> is inside your <code>public/</code> folder.
+                Make sure <strong>chop2door-logo.jpg</strong> is inside your{" "}
+                <code>public/</code> folder.
               </p>
             )}
           </div>
@@ -146,7 +180,7 @@ export default function FlyerShareModal({
             <div className="flex items-center justify-between gap-2">
               <span className="font-extrabold text-amber-950 flex items-center gap-1.5">
                 <Megaphone className="w-3.5 h-3.5 text-amber-600" />
-                Advertisement Message (With Link &amp; Number)
+                Advertisement Message (Shared With Flyer)
               </span>
               <button
                 type="button"
@@ -175,7 +209,7 @@ export default function FlyerShareModal({
           <div className="space-y-2">
             <button
               type="button"
-              onClick={handleDownloadFlyer}
+              onClick={triggerFlyerDownload}
               className="w-full inline-flex items-center justify-center gap-2 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold py-3 rounded-xl transition"
             >
               <Download className="w-4 h-4" />
@@ -185,18 +219,18 @@ export default function FlyerShareModal({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={handleWhatsAppShare}
+                onClick={handleWhatsAppShareTogether}
                 className="inline-flex items-center justify-center gap-1.5 bg-[#25D366] hover:brightness-95 text-white font-extrabold py-2.5 px-3 rounded-xl transition"
               >
-                Share on WhatsApp
+                Share Flyer + Ad on WhatsApp
               </button>
 
               <button
                 type="button"
-                onClick={handleFacebookShare}
+                onClick={handleFacebookShareTogether}
                 className="inline-flex items-center justify-center gap-1.5 bg-[#1877F2] hover:brightness-95 text-white font-extrabold py-2.5 px-3 rounded-xl transition"
               >
-                Share on Facebook
+                Share Flyer + Ad on Facebook
               </button>
             </div>
           </div>
