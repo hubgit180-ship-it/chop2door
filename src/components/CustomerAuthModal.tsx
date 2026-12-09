@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, User } from "@supabase/supabase-js";
+import { X, Phone, Mail, UserCheck, ArrowLeft } from "lucide-react";
 
-// Initialize Supabase client (or import your existing client from @/lib/supabase)
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -12,7 +12,7 @@ const supabase = createClient(
 interface CustomerAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: (user: any) => void;
+  onSuccess?: (user: User) => void;
 }
 
 export default function CustomerAuthModal({
@@ -20,21 +20,28 @@ export default function CustomerAuthModal({
   onClose,
   onSuccess,
 }: CustomerAuthModalProps) {
-  const [authMethod, setAuthMethod] = useState<"email" | "phone">("email");
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [authMethod, setAuthMethod] = useState<"phone" | "email">("phone");
   const [step, setStep] = useState<"input" | "otp">("input");
+
+  const [fullName, setFullName] = useState("");
   const [contactValue, setContactValue] = useState("");
   const [otp, setOtp] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  // Format Ghana phone numbers automatically (e.g., 024... -> +23324...)
-  const formatPhone = (raw: string) => {
-    const cleaned = raw.replace(/\s+/g, "");
+  // Format Ghana numbers automatically (024XXXXXXX -> +23324XXXXXXX)
+  const formatGhanaPhone = (raw: string) => {
+    const cleaned = raw.replace(/\s+/g, "").replace(/-/g, "");
     if (cleaned.startsWith("0") && cleaned.length === 10) {
       return "+233" + cleaned.slice(1);
+    }
+    if (cleaned.startsWith("233") && !cleaned.startsWith("+")) {
+      return `+${cleaned}`;
     }
     return cleaned.startsWith("+") ? cleaned : `+233${cleaned}`;
   };
@@ -46,30 +53,39 @@ export default function CustomerAuthModal({
     setMessage(null);
 
     try {
+      const metadata =
+        mode === "signup" && fullName.trim()
+          ? { full_name: fullName.trim() }
+          : undefined;
+
       if (authMethod === "email") {
-        const { error } = await supabase.auth.signInWithOtp({
-          email: contactValue.trim(),
+        const { error: otpErr } = await supabase.auth.signInWithOtp({
+          email: contactValue.trim().toLowerCase(),
           options: {
             shouldCreateUser: true,
+            data: metadata,
           },
         });
-        if (error) throw error;
+        if (otpErr) throw otpErr;
         setMessage("A 6-digit verification code has been sent to your email.");
       } else {
-        const formattedPhone = formatPhone(contactValue.trim());
-        const { error } = await supabase.auth.signInWithOtp({
+        const formattedPhone = formatGhanaPhone(contactValue.trim());
+        const { error: otpErr } = await supabase.auth.signInWithOtp({
           phone: formattedPhone,
           options: {
             shouldCreateUser: true,
+            data: metadata,
           },
         });
-        if (error) throw error;
+        if (otpErr) throw otpErr;
         setMessage(`A 6-digit code was sent to ${formattedPhone}.`);
       }
 
       setStep("otp");
-    } catch (err: any) {
-      setError(err.message || "Failed to send verification code.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Could not send verification code.";
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -82,27 +98,43 @@ export default function CustomerAuthModal({
 
     try {
       if (authMethod === "email") {
-        const { data, error } = await supabase.auth.verifyOtp({
-          email: contactValue.trim(),
+        const { data, error: verifyErr } = await supabase.auth.verifyOtp({
+          email: contactValue.trim().toLowerCase(),
           token: otp.trim(),
           type: "email",
         });
-        if (error) throw error;
+        if (verifyErr) throw verifyErr;
+
+        if (data.user && mode === "signup" && fullName.trim()) {
+          await supabase.auth.updateUser({
+            data: { full_name: fullName.trim() },
+          });
+        }
         if (onSuccess && data.user) onSuccess(data.user);
       } else {
-        const formattedPhone = formatPhone(contactValue.trim());
-        const { data, error } = await supabase.auth.verifyOtp({
+        const formattedPhone = formatGhanaPhone(contactValue.trim());
+        const { data, error: verifyErr } = await supabase.auth.verifyOtp({
           phone: formattedPhone,
           token: otp.trim(),
           type: "sms",
         });
-        if (error) throw error;
+        if (verifyErr) throw verifyErr;
+
+        if (data.user && mode === "signup" && fullName.trim()) {
+          await supabase.auth.updateUser({
+            data: { full_name: fullName.trim() },
+          });
+        }
         if (onSuccess && data.user) onSuccess(data.user);
       }
 
       resetAndClose();
-    } catch (err: any) {
-      setError(err.message || "Invalid or expired code. Please try again.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Invalid or expired code. Please try again.";
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -110,6 +142,7 @@ export default function CustomerAuthModal({
 
   const resetAndClose = () => {
     setStep("input");
+    setFullName("");
     setContactValue("");
     setOtp("");
     setError(null);
@@ -118,152 +151,234 @@ export default function CustomerAuthModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
-        {/* Close Button */}
-        <button
-          onClick={resetAndClose}
-          className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 text-xl font-bold"
-          aria-label="Close modal"
-        >
-          ✕
-        </button>
-
-        <h2 className="text-xl font-bold text-gray-900">
-          {step === "input" ? "Sign In or Create Account" : "Enter Verification Code"}
-        </h2>
-        <p className="mt-1 text-sm text-gray-500">
-          {step === "input"
-            ? "Track your orders and save delivery details."
-            : `We sent a 6-digit code to ${contactValue}`}
-        </p>
-
-        {/* Method Toggle (Only shown on Step 1) */}
-        {step === "input" && (
-          <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMethod("email");
-                setContactValue("");
-                setError(null);
-              }}
-              className={`rounded-lg py-2 text-sm font-medium transition ${
-                authMethod === "email"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Email (Gmail)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMethod("phone");
-                setContactValue("");
-                setError(null);
-              }}
-              className={`rounded-lg py-2 text-sm font-medium transition ${
-                authMethod === "phone"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Phone (SMS/WhatsApp)
-            </button>
-          </div>
-        )}
-
-        {/* Alerts */}
-        {error && (
-          <div className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-600 border border-red-200">
-            {error}
-          </div>
-        )}
-        {message && (
-          <div className="mt-4 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-700 border border-emerald-200">
-            {message}
-          </div>
-        )}
-
-        {/* Step 1: Contact Input Form */}
-        {step === "input" ? (
-          <form onSubmit={handleSendOtp} className="mt-4 space-y-4">
+    <div
+      onClick={resetAndClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3.5 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl border border-stone-200 overflow-hidden"
+      >
+        {/* Header */}
+        <div className="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <UserCheck className="w-5 h-5 text-amber-400" />
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1">
-                {authMethod === "email" ? "Email Address" : "Mobile Number"}
-              </label>
-              <input
-                type={authMethod === "email" ? "email" : "tel"}
-                required
-                value={contactValue}
-                onChange={(e) => setContactValue(e.target.value)}
-                placeholder={
-                  authMethod === "email" ? "you@gmail.com" : "024 123 4567"
-                }
-                className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm focus:border-black focus:outline-none"
-              />
+              <h2 className="text-base font-black leading-tight">
+                {step === "otp"
+                  ? "Verify Your Code"
+                  : mode === "signin"
+                  ? "Customer Sign In"
+                  : "Create Customer Account"}
+              </h2>
+              <p className="text-[11px] text-emerald-200">
+                CHOP2DOOR Cape Coast • Fast Checkout &amp; Order Tracking
+              </p>
             </div>
+          </div>
+          <button
+            type="button"
+            onClick={resetAndClose}
+            className="p-1.5 rounded-lg hover:bg-emerald-800 text-emerald-200"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-black py-3 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50 transition"
-            >
-              {loading ? "Sending Code..." : "Send 6-Digit Code"}
-            </button>
-          </form>
-        ) : (
-          /* Step 2: OTP Verification Form */
-          <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1">
-                6-Digit Verification Code
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                placeholder="123456"
-                className="w-full rounded-xl border border-gray-300 px-4 py-3 text-center text-lg font-bold tracking-[0.4em] focus:border-black focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || otp.length < 6}
-              className="w-full rounded-xl bg-black py-3 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50 transition"
-            >
-              {loading ? "Verifying..." : "Verify & Sign In"}
-            </button>
-
-            <div className="flex items-center justify-between text-xs text-gray-500 pt-1">
+        <div className="p-5 space-y-4">
+          {/* Sign In / Sign Up Switcher */}
+          {step === "input" && (
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-stone-100 p-1 text-xs font-extrabold">
               <button
                 type="button"
                 onClick={() => {
-                  setStep("input");
-                  setOtp("");
+                  setMode("signin");
                   setError(null);
-                  setMessage(null);
                 }}
-                className="hover:underline"
+                className={`rounded-lg py-2 transition ${
+                  mode === "signin"
+                    ? "bg-emerald-900 text-amber-300 shadow-xs"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
               >
-                ← Change {authMethod === "email" ? "email" : "number"}
+                Sign In
               </button>
               <button
                 type="button"
-                onClick={handleSendOtp}
-                disabled={loading}
-                className="font-medium text-gray-800 hover:underline"
+                onClick={() => {
+                  setMode("signup");
+                  setError(null);
+                }}
+                className={`rounded-lg py-2 transition ${
+                  mode === "signup"
+                    ? "bg-emerald-900 text-amber-300 shadow-xs"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
               >
-                Resend code
+                Sign Up (Register)
               </button>
             </div>
-          </form>
-        )}
+          )}
+
+          {/* Phone / Email Toggle */}
+          {step === "input" && (
+            <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMethod("phone");
+                  setContactValue("");
+                  setError(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 transition ${
+                  authMethod === "phone"
+                    ? "border-emerald-700 bg-emerald-50 text-emerald-950 font-extrabold"
+                    : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                }`}
+              >
+                <Phone className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Phone Number</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMethod("email");
+                  setContactValue("");
+                  setError(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 transition ${
+                  authMethod === "email"
+                    ? "border-emerald-700 bg-emerald-50 text-emerald-950 font-extrabold"
+                    : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Email Address</span>
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-semibold text-red-700">
+              {error}
+            </div>
+          )}
+
+          {message && (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs font-semibold text-emerald-800">
+              {message}
+            </div>
+          )}
+
+          {step === "input" ? (
+            <form onSubmit={handleSendOtp} className="space-y-3 text-xs">
+              {mode === "signup" && (
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Ama Mensah"
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 focus:border-emerald-700 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  {authMethod === "phone"
+                    ? "Mobile / WhatsApp Number *"
+                    : "Email Address *"}
+                </label>
+                <input
+                  type={authMethod === "phone" ? "tel" : "email"}
+                  required
+                  value={contactValue}
+                  onChange={(e) => setContactValue(e.target.value)}
+                  placeholder={
+                    authMethod === "phone"
+                      ? "e.g. 024 123 4567"
+                      : "e.g. ama@gmail.com"
+                  }
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 focus:border-emerald-700 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 py-3 text-xs font-black text-amber-300 shadow-sm transition"
+              >
+                {loading
+                  ? "Sending Code..."
+                  : mode === "signup"
+                  ? "Send Code & Register"
+                  : "Send Sign-In Code"}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  Enter 6-Digit Code *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  placeholder="123456"
+                  className="w-full rounded-xl border border-stone-300 px-4 py-3 text-center text-lg font-black tracking-[0.4em] focus:border-emerald-700 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || otp.length < 6}
+                className="w-full rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 py-3 text-xs font-black text-amber-300 shadow-sm transition"
+              >
+                {loading
+                  ? "Verifying..."
+                  : mode === "signup"
+                  ? "Complete Registration"
+                  : "Verify & Sign In"}
+              </button>
+
+              <div className="flex items-center justify-between pt-1 text-[11px] text-stone-600">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("input");
+                    setOtp("");
+                    setError(null);
+                    setMessage(null);
+                  }}
+                  className="inline-flex items-center gap-1 font-bold hover:text-stone-900"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>Change {authMethod === "phone" ? "number" : "email"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={loading}
+                  className="font-extrabold text-emerald-800 hover:underline"
+                >
+                  Resend Code
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );
