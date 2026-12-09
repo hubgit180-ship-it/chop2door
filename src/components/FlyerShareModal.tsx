@@ -14,7 +14,7 @@ type Props = {
 export default function FlyerShareModal({
   open,
   onClose,
-  flyerImagePath = "/chop2door-flyer.png",
+  flyerImagePath = "/chop2door-logo.jpg",
   whatsappNumber = "0506680765",
   storeUrl = "https://chop2door.markets",
 }: Props) {
@@ -37,79 +37,36 @@ export default function FlyerShareModal({
     `🛒 *Order Online Here:* ${activeUrl}\n` +
     `📞 *WhatsApp / Call:* ${whatsappNumber}`;
 
-  const generateFallbackFlyerDataUrl = (): string => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1350;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return "";
-
-    ctx.fillStyle = "#022c22";
-    ctx.fillRect(0, 0, 1080, 1350);
-
-    ctx.strokeStyle = "#fbbf24";
-    ctx.lineWidth = 18;
-    ctx.strokeRect(48, 48, 984, 1254);
-
-    ctx.fillStyle = "#fbbf24";
-    ctx.font = "900 34px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("CAPE COAST MARKET & MILLING DELIVERY", 540, 175);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "900 104px sans-serif";
-    ctx.fillText("CHOP2DOOR", 540, 310);
-
-    ctx.fillStyle = "#a7f3d0";
-    ctx.font = "700 38px sans-serif";
-    ctx.fillText("Clean Foodstuffs & Fresh Milling Delivered Fast", 540, 390);
-
-    ctx.fillStyle = "#fbbf24";
-    ctx.fillRect(340, 445, 400, 6);
-
-    const lines = [
-      "UCC • Science • Abura • Kotokuraba",
-      "Kakumdo • Esuekyir • Ankaful • Effutu • C/poly",
-      "Measured in Cups, Olunkas & Rubbers",
-    ];
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 35px sans-serif";
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, 540, 555 + idx * 66);
-    });
-
-    ctx.fillStyle = "#064e3b";
-    ctx.fillRect(110, 795, 860, 235);
-    ctx.fillStyle = "#fbbf24";
-    ctx.font = "900 40px sans-serif";
-    ctx.fillText("DAILY DELIVERIES: 10:00 AM – 7:00 PM", 540, 875);
-    ctx.fillStyle = "#ecfdf5";
-    ctx.font = "700 34px sans-serif";
-    ctx.fillText(`WhatsApp / Call: ${whatsappNumber}`, 540, 940);
-    ctx.fillText(`Order: ${activeUrl.replace(/^https?:\/\//, "")}`, 540, 995);
-
-    ctx.fillStyle = "#fbbf24";
-    ctx.font = "900 38px sans-serif";
-    ctx.fillText("FAST MOMO CHECKOUT & INSTANT RECEIPT", 540, 1165);
-
-    return canvas.toDataURL("image/png");
-  };
-
-  const handleDownloadFlyer = () => {
-    const link = document.createElement("a");
-    link.href = !imgMissing ? flyerImagePath : generateFallbackFlyerDataUrl();
-    link.download = "CHOP2DOOR-Cape-Coast-Flyer.png";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownloadFlyer = async () => {
+    try {
+      const response = await fetch(flyerImagePath);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "CHOP2DOOR-Flyer.jpg";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      const link = document.createElement("a");
+      link.href = flyerImagePath;
+      link.download = "CHOP2DOOR-Flyer.jpg";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
   };
 
   const handleWhatsAppShare = async () => {
     if (typeof navigator !== "undefined" && navigator.share && navigator.canShare) {
       try {
-        const res = await fetch(imgMissing ? generateFallbackFlyerDataUrl() : flyerImagePath);
+        const res = await fetch(flyerImagePath);
         const blob = await res.blob();
-        const file = new File([blob], "CHOP2DOOR-Cape-Coast-Flyer.png", { type: "image/png" });
+        const file = new File([blob], "CHOP2DOOR-Flyer.jpg", {
+          type: blob.type || "image/jpeg",
+        });
         if (navigator.canShare({ files: [file] })) {
           await navigator.share({
             title: "CHOP2DOOR Cape Coast Delivery",
@@ -119,7 +76,7 @@ export default function FlyerShareModal({
           return;
         }
       } catch {
-        // Fallback to WhatsApp link below
+        // Fallback to WhatsApp share link below
       }
     }
 
@@ -168,39 +125,19 @@ export default function FlyerShareModal({
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto text-xs">
-          {/* Flyer Preview */}
-          <div className="rounded-2xl overflow-hidden border border-stone-200 bg-emerald-950 text-white shadow-inner">
+          {/* Flyer Preview using /chop2door-logo.jpg */}
+          <div className="rounded-2xl overflow-hidden border border-stone-200 bg-emerald-950 p-4 flex items-center justify-center">
             {!imgMissing ? (
               <img
                 src={flyerImagePath}
-                alt="CHOP2DOOR Cape Coast Flyer"
+                alt="CHOP2DOOR Flyer"
                 onError={() => setImgMissing(true)}
-                className="w-full max-h-64 object-contain mx-auto bg-emerald-950"
+                className="w-56 h-56 sm:w-64 sm:h-64 object-contain rounded-2xl bg-white p-2 shadow-lg"
               />
             ) : (
-              <div className="p-5 text-center space-y-2 border-4 border-amber-400 m-3 rounded-xl">
-                <p className="text-[10px] font-black tracking-widest text-amber-400 uppercase">
-                  Cape Coast Market &amp; Milling Delivery
-                </p>
-                <h3 className="text-2xl font-black tracking-tight text-white">
-                  CHOP2DOOR
-                </h3>
-                <p className="text-xs text-emerald-200 font-semibold">
-                  Clean Foodstuffs &amp; Fresh Milling Delivered to Your Doorstep
-                </p>
-                <div className="py-1 text-[11px] text-stone-100 space-y-0.5">
-                  <p>UCC • Science • Abura • Kotokuraba</p>
-                  <p>Kakumdo • Esuekyir • Ankaful • Effutu • C/poly</p>
-                </div>
-                <div className="bg-emerald-900/90 rounded-lg py-2 px-3 text-[11px]">
-                  <p className="font-extrabold text-amber-300">
-                    Open Daily: 10:00 AM – 7:00 PM
-                  </p>
-                  <p className="text-emerald-100">
-                    WhatsApp / Call: {whatsappNumber} • {activeUrl.replace(/^https?:\/\//, "")}
-                  </p>
-                </div>
-              </div>
+              <p className="text-amber-300 font-bold py-8 text-center">
+                Make sure <strong>chop2door-logo.jpg</strong> is inside your <code>public/</code> folder.
+              </p>
             )}
           </div>
 
@@ -242,7 +179,7 @@ export default function FlyerShareModal({
               className="w-full inline-flex items-center justify-center gap-2 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold py-3 rounded-xl transition"
             >
               <Download className="w-4 h-4" />
-              Download Flyer Image
+              Download Flyer
             </button>
 
             <div className="grid grid-cols-2 gap-2">
