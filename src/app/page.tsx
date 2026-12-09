@@ -531,7 +531,7 @@ export default function CustomerStorefront() {
               </div>
               <h1 style="margin:6px 0 2px;font-size:22px;color:#064e3b;">CHOP2DOOR</h1>
               <p style="margin:0;font-size:11px;color:#57534e;">Fresh Market Foodstuffs &amp; Milling • Cape Coast, Ghana</p>
-              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM • WhatsApp: ${WHATSAPP_NUMBER}</p>
+              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM • WhatsApp: ${WHATSAPP_NUMBER} • Call: ${MOMO_NUMBER}</p>
             </div>
 
             <div style="background:#f5f5f4;border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:14px;line-height:1.6;">
@@ -576,7 +576,7 @@ export default function CustomerStorefront() {
 
             <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#78716c;">
               Thank you for shopping with CHOP2DOOR Cape Coast!<br/>
-              MoMo: ${MOMO_NUMBER} (${MOMO_NAME}) • WhatsApp: ${WHATSAPP_NUMBER}
+              Call / MoMo: ${MOMO_NUMBER} (${MOMO_NAME}) • WhatsApp: ${WHATSAPP_NUMBER}
             </p>
           </div>
           <script>window.onload = function() { window.print(); }</script>
@@ -617,7 +617,7 @@ export default function CustomerStorefront() {
       "==========================================",
       "Deliveries Daily: 10:00 AM - 7:00 PM",
       `WhatsApp       : ${WHATSAPP_NUMBER}`,
-      `MoMo Number    : ${MOMO_NUMBER} (${MOMO_NAME})`,
+      `Call / MoMo    : ${MOMO_NUMBER} (${MOMO_NAME})`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -708,7 +708,7 @@ export default function CustomerStorefront() {
                 </span>
               </div>
               <p className="text-[11px] text-emerald-200/90 font-medium">
-                Clean Market Foodstuffs &amp; Fresh Milling • {WHATSAPP_NUMBER}
+                Clean Market Foodstuffs &amp; Fresh Milling • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
               </p>
             </div>
           </div>
@@ -1269,7 +1269,7 @@ export default function CustomerStorefront() {
                 </span>
               </div>
               <p className="text-emerald-300/80">
-                Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM) • WhatsApp: {WHATSAPP_NUMBER}
+                Fresh foodstuffs &amp; hygienic milling delivered daily (10:00 AM – 7:00 PM) • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
               </p>
             </div>
           </div>
@@ -1745,6 +1745,7 @@ export default function CustomerStorefront() {
         onClose={() => setFlyerModalOpen(false)}
         flyerImagePath={FLYER_SRC}
         whatsappNumber={WHATSAPP_NUMBER}
+        callNumber={MOMO_NUMBER}
         storeUrl={STORE_URL}
       />
     </div>
