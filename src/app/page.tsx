@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { createClient, User } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import {
   ShoppingBag,
   Search,
@@ -21,11 +21,8 @@ import {
   Receipt,
   Share2,
   Phone,
-  UserCheck,
-  LogOut,
 } from "lucide-react";
 import FlyerShareModal from "@/components/FlyerShareModal";
-import CustomerAuthModal from "@/components/CustomerAuthModal";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -134,10 +131,6 @@ export default function CustomerStorefront() {
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Customer Sign In / Sign Up State (separate from Admin)
-  const [customerUser, setCustomerUser] = useState<User | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -185,34 +178,6 @@ export default function CustomerStorefront() {
     text: string;
   } | null>(null);
 
-  // Sync Supabase Auth session & auto-fill Name / Phone on return or registration
-  useEffect(() => {
-    const applyUserProfile = (u: User | null) => {
-      setCustomerUser(u);
-      if (!u) return;
-      const savedName = u.user_metadata?.full_name;
-      if (savedName) {
-        setCustomerName((prev) => prev || savedName);
-        setReviewName((prev) => prev || savedName);
-      }
-      if (u.phone) {
-        setCustomerPhone((prev) => prev || u.phone!);
-      }
-    };
-
-    supabase.auth.getUser().then(({ data }) => {
-      applyUserProfile(data?.user ?? null);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      applyUserProfile(session?.user ?? null);
-    });
-
-    return () => {
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
   useEffect(() => {
     const fetchStoreData = async () => {
       setLoading(true);
@@ -257,17 +222,6 @@ export default function CustomerStorefront() {
 
     fetchStoreData();
   }, []);
-
-  const handleCustomerSignOut = async () => {
-    await supabase.auth.signOut();
-    setCustomerUser(null);
-  };
-
-  const customerLabel =
-    customerUser?.user_metadata?.full_name ||
-    customerUser?.email ||
-    customerUser?.phone ||
-    (customerUser ? "Account" : null);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -433,8 +387,6 @@ export default function CustomerStorefront() {
       order_code: orderCode,
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
-      customer_email: customerUser?.email || null,
-      customer_auth_id: customerUser?.id || null,
       delivery_zone: deliveryZone,
       landmark: landmark.trim() || null,
       delivery_window: deliveryWindow,
@@ -751,31 +703,6 @@ export default function CustomerStorefront() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Desktop Customer Sign In / Sign Up or Account Pill */}
-            {customerUser ? (
-              <div className="hidden md:inline-flex items-center gap-1.5 bg-emerald-900/90 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl">
-                <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span className="max-w-[140px] truncate">{customerLabel}</span>
-                <button
-                  type="button"
-                  onClick={handleCustomerSignOut}
-                  title="Sign out"
-                  className="ml-1 text-emerald-300 hover:text-amber-300 transition"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
-              >
-                <UserCheck className="w-3.5 h-3.5 text-amber-400" />
-                <span>Sign In / Sign Up</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setFlyerModalOpen(true)}
@@ -820,19 +747,6 @@ export default function CustomerStorefront() {
         <div className="sm:hidden border-t border-emerald-800/70 bg-emerald-900/60 px-3.5 py-2 flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
-            onClick={() =>
-              customerUser ? handleCustomerSignOut() : setAuthModalOpen(true)
-            }
-            className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg truncate px-1.5"
-          >
-            <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="truncate">
-              {customerUser ? `${customerLabel} (Out)` : "Sign In / Sign Up"}
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setFlyerModalOpen(true)}
             className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-amber-400/40 text-amber-300 font-extrabold py-1.5 rounded-lg"
           >
@@ -849,7 +763,7 @@ export default function CustomerStorefront() {
             className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg"
           >
             <Receipt className="w-3.5 h-3.5 text-amber-400" />
-            <span>Receipt</span>
+            <span>Track / Receipt</span>
           </button>
         </div>
       </header>
@@ -1524,31 +1438,6 @@ export default function CustomerStorefront() {
                     ))}
                   </div>
 
-                  {/* Customer Sign In / Sign Up Banner inside Checkout */}
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
-                    {customerUser ? (
-                      <div className="flex items-center gap-2 min-w-0 text-emerald-950">
-                        <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span className="truncate font-bold">
-                          Signed in as: {customerLabel}
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="text-emerald-950 font-semibold">
-                          Sign in or register with phone/email to save your orders:
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setAuthModalOpen(true)}
-                          className="shrink-0 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-3 py-1.5 rounded-lg transition"
-                        >
-                          Sign In / Sign Up
-                        </button>
-                      </>
-                    )}
-                  </div>
-
                   {/* Checkout Form */}
                   <form onSubmit={handlePlaceOrder} className="space-y-3 text-xs">
                     <div>
@@ -1874,23 +1763,6 @@ export default function CustomerStorefront() {
           </div>
         </div>
       )}
-
-      {/* Customer Sign In / Sign Up Modal */}
-      <CustomerAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={(user) => {
-          setCustomerUser(user);
-          const savedName = user?.user_metadata?.full_name;
-          if (savedName) {
-            setCustomerName((prev) => prev || savedName);
-            setReviewName((prev) => prev || savedName);
-          }
-          if (user?.phone) {
-            setCustomerPhone((prev) => prev || user.phone!);
-          }
-        }}
-      />
 
       {/* Flyer & Advertisement Share Modal */}
       <FlyerShareModal
