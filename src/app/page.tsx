@@ -28,7 +28,8 @@ const supabase = createClient(
 
 const MOMO_NUMBER = "0530462111";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
-const LOGO_SRC = "/chop2door-logo.png";
+// Place your logo inside the `public/` folder as `chop2door-logo.jpg`
+const LOGO_SRC = "/chop2door-logo.jpg";
 
 type Variant = {
   id: number;
