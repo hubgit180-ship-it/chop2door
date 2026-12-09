@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, User } from "@supabase/supabase-js";
 import {
   ShoppingBag,
   Search,
@@ -21,8 +21,11 @@ import {
   Receipt,
   Share2,
   Phone,
+  UserCheck,
+  LogOut,
 } from "lucide-react";
 import FlyerShareModal from "@/components/FlyerShareModal";
+import CustomerAuthModal from "@/components/CustomerAuthModal";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -131,6 +134,10 @@ export default function CustomerStorefront() {
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Customer OTP Auth State (separate from Admin)
+  const [customerUser, setCustomerUser] = useState<User | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -178,6 +185,30 @@ export default function CustomerStorefront() {
     text: string;
   } | null>(null);
 
+  // Sync Supabase Auth session & prefill phone if signed in with phone OTP
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user) {
+        setCustomerUser(data.user);
+        if (data.user.phone && !customerPhone) {
+          setCustomerPhone(data.user.phone);
+        }
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const u = session?.user ?? null;
+      setCustomerUser(u);
+      if (u?.phone && !customerPhone) {
+        setCustomerPhone(u.phone);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
   useEffect(() => {
     const fetchStoreData = async () => {
       setLoading(true);
@@ -222,6 +253,14 @@ export default function CustomerStorefront() {
 
     fetchStoreData();
   }, []);
+
+  const handleCustomerSignOut = async () => {
+    await supabase.auth.signOut();
+    setCustomerUser(null);
+  };
+
+  const customerLabel =
+    customerUser?.email || customerUser?.phone || (customerUser ? "Customer" : null);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -387,6 +426,8 @@ export default function CustomerStorefront() {
       order_code: orderCode,
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
+      customer_email: customerUser?.email || null,
+      customer_auth_id: customerUser?.id || null,
       delivery_zone: deliveryZone,
       landmark: landmark.trim() || null,
       delivery_window: deliveryWindow,
@@ -703,6 +744,31 @@ export default function CustomerStorefront() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Desktop Customer OTP Sign-In / Account Pill */}
+            {customerUser ? (
+              <div className="hidden md:inline-flex items-center gap-1.5 bg-emerald-900/90 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl">
+                <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span className="max-w-[140px] truncate">{customerLabel}</span>
+                <button
+                  type="button"
+                  onClick={handleCustomerSignOut}
+                  title="Sign out"
+                  className="ml-1 text-emerald-300 hover:text-amber-300 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-amber-400" />
+                <span>OTP Sign In</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setFlyerModalOpen(true)}
@@ -743,12 +809,25 @@ export default function CustomerStorefront() {
           </div>
         </div>
 
-        {/* Mobile Quick Utility Strip (uncluttered single row for phones) */}
+        {/* Mobile Quick Utility Strip */}
         <div className="sm:hidden border-t border-emerald-800/70 bg-emerald-900/60 px-3.5 py-2 flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
+            onClick={() =>
+              customerUser ? handleCustomerSignOut() : setAuthModalOpen(true)
+            }
+            className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg truncate px-1.5"
+          >
+            <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">
+              {customerUser ? `${customerLabel} (Out)` : "OTP Sign In"}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setFlyerModalOpen(true)}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-950/80 border border-amber-400/40 text-amber-300 font-extrabold py-1.5 rounded-lg"
+            className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-amber-400/40 text-amber-300 font-extrabold py-1.5 rounded-lg"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>Share Flyer</span>
@@ -760,10 +839,10 @@ export default function CustomerStorefront() {
               setTrackError(null);
               setTrackModalOpen(true);
             }}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg"
+            className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg"
           >
             <Receipt className="w-3.5 h-3.5 text-amber-400" />
-            <span>Track / Receipt</span>
+            <span>Receipt</span>
           </button>
         </div>
       </header>
@@ -811,7 +890,6 @@ export default function CustomerStorefront() {
               </a>
             </div>
 
-            {/* Compact Delivery Info on Phone; Full Zone Pills on Desktop */}
             <div className="sm:hidden pt-1">
               <span className="inline-block bg-emerald-950/75 border border-emerald-700/70 text-emerald-100 text-[11px] px-3 py-1.5 rounded-xl font-semibold">
                 🛵 Delivery: <strong>GH₵ 10 – 20</strong> (UCC, Abura, Kakumdo, Science, Effutu &amp; more)
@@ -831,7 +909,7 @@ export default function CustomerStorefront() {
             </div>
           </div>
 
-          {/* Highlight Card (hidden on mobile to prevent vertical bloat, visible on tablet/desktop) */}
+          {/* Highlight Card */}
           <div className="hidden md:block lg:col-span-5">
             <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4">
               <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
@@ -889,7 +967,10 @@ export default function CustomerStorefront() {
       </section>
 
       {/* Main Catalog & Storefront */}
-      <main id="market-catalog" className="max-w-6xl w-full mx-auto px-3.5 sm:px-4 py-6 sm:py-8 space-y-6 sm:space-y-10 flex-1">
+      <main
+        id="market-catalog"
+        className="max-w-6xl w-full mx-auto px-3.5 sm:px-4 py-6 sm:py-8 space-y-6 sm:space-y-10 flex-1"
+      >
         {/* Search & Horizontal Swipeable Categories */}
         <section className="bg-white border border-stone-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -914,7 +995,6 @@ export default function CustomerStorefront() {
             </div>
           </div>
 
-          {/* Horizontal Scroll Strip on Mobile so it doesn't wrap into 4 rows */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {categories.map((cat) => (
               <button
@@ -933,7 +1013,7 @@ export default function CustomerStorefront() {
           </div>
         </section>
 
-        {/* Products Grid with Extra Mobile Breathing Room */}
+        {/* Products Grid */}
         {loading ? (
           <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center text-sm text-stone-500">
             Loading fresh market foodstuffs...
@@ -989,7 +1069,6 @@ export default function CustomerStorefront() {
                       <p className="text-xs text-stone-500 leading-relaxed">{product.notes}</p>
                     )}
 
-                    {/* Varieties */}
                     {product.varieties && product.varieties.length > 0 && (
                       <div className="space-y-1.5">
                         <label className="block text-[11px] font-bold text-stone-600">
@@ -1020,7 +1099,6 @@ export default function CustomerStorefront() {
                       </div>
                     )}
 
-                    {/* Prep / Milling Services */}
                     {product.prep_services && product.prep_services.length > 0 && (
                       <div className="space-y-1.5">
                         <label className="block text-[11px] font-bold text-stone-600">
@@ -1045,7 +1123,6 @@ export default function CustomerStorefront() {
                       </div>
                     )}
 
-                    {/* Measurement Unit Selector */}
                     {sortedVars.length > 0 && (
                       <div className="space-y-1.5">
                         <label className="block text-[11px] font-bold text-stone-600">
@@ -1082,7 +1159,6 @@ export default function CustomerStorefront() {
                     )}
                   </div>
 
-                  {/* Price & Add to Basket */}
                   <div className="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-3">
                     <div>
                       <span className="text-[10px] font-bold text-stone-400 uppercase block">
@@ -1178,7 +1254,6 @@ export default function CustomerStorefront() {
             </div>
           )}
 
-          {/* Leave a Review Form */}
           <form
             onSubmit={handleSubmitReview}
             className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-3 text-xs"
@@ -1292,7 +1367,7 @@ export default function CustomerStorefront() {
         </div>
       </footer>
 
-      {/* Mobile Floating Bottom Basket Bar (shows when items are in basket) */}
+      {/* Mobile Floating Bottom Basket Bar */}
       {totalCartCount > 0 && !cartOpen && (
         <div className="sm:hidden fixed bottom-3 inset-x-3.5 z-40">
           <button
@@ -1440,6 +1515,31 @@ export default function CustomerStorefront() {
                         </div>
                       </div>
                     ))}
+                  </div>
+
+                  {/* Optional OTP Verification Banner inside Checkout */}
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
+                    {customerUser ? (
+                      <div className="flex items-center gap-2 min-w-0 text-emerald-950">
+                        <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span className="truncate font-bold">
+                          Verified via OTP: {customerLabel}
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-emerald-950 font-semibold">
+                          Want OTP verification on your email/phone?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAuthModalOpen(true)}
+                          className="shrink-0 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-3 py-1.5 rounded-lg transition"
+                        >
+                          Verify OTP
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   {/* Checkout Form */}
@@ -1714,7 +1814,6 @@ export default function CustomerStorefront() {
                     )}
                   </div>
 
-                  {/* Itemized Receipt Lines */}
                   <div className="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100 px-3">
                     {(trackedOrder.items_summary || []).map((item, idx) => (
                       <div
@@ -1768,6 +1867,18 @@ export default function CustomerStorefront() {
           </div>
         </div>
       )}
+
+      {/* Customer Email / Phone OTP Modal */}
+      <CustomerAuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(user) => {
+          setCustomerUser(user);
+          if (user?.phone && !customerPhone) {
+            setCustomerPhone(user.phone);
+          }
+        }}
+      />
 
       {/* Flyer & Advertisement Share Modal */}
       <FlyerShareModal
