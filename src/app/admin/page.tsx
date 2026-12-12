@@ -90,6 +90,7 @@ type Product = {
   prep_services?: string[] | null;
   notes?: string | null;
   image_url?: string | null;
+  variety_images?: Record<string, string> | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -272,6 +273,7 @@ export default function AdminDashboard() {
   const [savingProductId, setSavingProductId] = useState<number | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<number | null>(null);
   const [uploadingImageProductId, setUploadingImageProductId] = useState<number | null>(null);
+  const [uploadingVarietyKey, setUploadingVarietyKey] = useState<string | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
 
   const [showAddProductForm, setShowAddProductForm] = useState(false);
@@ -298,10 +300,10 @@ export default function AdminDashboard() {
   const [reviewSearch, setReviewSearch] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
 
-  const uploadProductPhoto = async (file: File, productSlug: string): Promise<string> => {
+  const uploadProductPhoto = async (file: File, slugLabel: string): Promise<string> => {
     const compressedBlob = await compressMarketPhoto(file);
     const safeSlug =
-      productSlug
+      slugLabel
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "") || "item";
@@ -900,6 +902,7 @@ export default function AdminDashboard() {
         prep_services: prepArr.length ? prepArr : null,
         notes: newProdNotes.trim() || null,
         image_url: uploadedImageUrl,
+        variety_images: {},
         in_stock: true,
       })
       .select()
@@ -994,10 +997,104 @@ export default function AdminDashboard() {
     setAdminNotice({ type: "success", text: `Removed photo from "${product.name}".` });
   };
 
+  const handleUploadVarietyPhoto = async (
+    product: Product,
+    varietyName: string,
+    file: File
+  ) => {
+    const busyKey = `${product.id}:${varietyName}`;
+    setUploadingVarietyKey(busyKey);
+    setAdminNotice(null);
+
+    try {
+      const publicUrl = await uploadProductPhoto(file, `${product.name}-${varietyName}`);
+      const oldUrl = product.variety_images?.[varietyName];
+      const oldPath = extractStoragePathFromPublicUrl(oldUrl);
+
+      const updatedMap: Record<string, string> = {
+        ...(product.variety_images || {}),
+        [varietyName]: publicUrl,
+      };
+
+      const { error: updateErr } = await supabase
+        .from("products")
+        .update({ variety_images: updatedMap })
+        .eq("id", product.id);
+
+      if (updateErr) {
+        throw new Error(updateErr.message);
+      }
+
+      if (oldPath) {
+        await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+      }
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id ? { ...p, variety_images: updatedMap } : p
+        )
+      );
+      setAdminNotice({
+        type: "success",
+        text: `Saved photo for "${varietyName}" under ${product.name}.`,
+      });
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not upload variety photo.",
+      });
+    } finally {
+      setUploadingVarietyKey(null);
+    }
+  };
+
+  const handleRemoveVarietyPhoto = async (product: Product, varietyName: string) => {
+    const existingUrl = product.variety_images?.[varietyName];
+    if (!existingUrl) return;
+    if (!window.confirm(`Remove photo for "${varietyName}"?`)) return;
+
+    const busyKey = `${product.id}:${varietyName}`;
+    setUploadingVarietyKey(busyKey);
+    setAdminNotice(null);
+
+    const oldPath = extractStoragePathFromPublicUrl(existingUrl);
+    const updatedMap: Record<string, string> = { ...(product.variety_images || {}) };
+    delete updatedMap[varietyName];
+
+    const { error } = await supabase
+      .from("products")
+      .update({ variety_images: updatedMap })
+      .eq("id", product.id);
+
+    if (error) {
+      setUploadingVarietyKey(null);
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    if (oldPath) {
+      await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+    }
+
+    setUploadingVarietyKey(null);
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === product.id ? { ...p, variety_images: updatedMap } : p
+      )
+    );
+    setAdminNotice({
+      type: "success",
+      text: `Removed photo for "${varietyName}".`,
+    });
+  };
+
   const handleDeleteProduct = async (product: Product) => {
     if (!window.confirm(`Delete "${product.name}" and all its measurement variants?`)) return;
     setDeletingProductId(product.id);
     const oldPath = extractStoragePathFromPublicUrl(product.image_url);
+    const varietyPaths = Object.values(product.variety_images || {})
+      .map((u) => extractStoragePathFromPublicUrl(u))
+      .filter((p): p is string => Boolean(p));
 
     await supabase.from("product_variants").delete().eq("product_id", product.id);
     const { error } = await supabase.from("products").delete().eq("id", product.id);
@@ -1008,8 +1105,9 @@ export default function AdminDashboard() {
       return;
     }
 
-    if (oldPath) {
-      await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+    const allPathsToRemove = [oldPath, ...varietyPaths].filter((p): p is string => Boolean(p));
+    if (allPathsToRemove.length > 0) {
+      await supabase.storage.from(PRODUCT_BUCKET).remove(allPathsToRemove);
     }
 
     setProducts((prev) => prev.filter((p) => p.id !== product.id));
@@ -1023,7 +1121,8 @@ export default function AdminDashboard() {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         (p.category || "").toLowerCase().includes(q) ||
-        (p.notes || "").toLowerCase().includes(q)
+        (p.notes || "").toLowerCase().includes(q) ||
+        (p.varieties || []).some((v) => v.toLowerCase().includes(q))
     );
   }, [products, catalogSearch]);
 
@@ -1879,7 +1978,7 @@ export default function AdminDashboard() {
                           <p className="text-xs text-stone-500">
                             {[item.variety, item.prepService].filter(Boolean).join(" • ") ||
                               "Standard prep"}{" "}
-                            - Orders: {item.orderCodes.join(", ")}
+                            • Orders: {item.orderCodes.join(", ")}
                           </p>
                         </div>
                       </div>
@@ -1897,7 +1996,7 @@ export default function AdminDashboard() {
                 <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Filter foodstuffs..."
+                  placeholder="Filter foodstuffs or varieties..."
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
                   className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-9 pr-3 py-2 text-xs"
@@ -1924,7 +2023,7 @@ export default function AdminDashboard() {
                   <input
                     type="text"
                     required
-                    placeholder="Foodstuff Name (e.g. Yellow Maize)"
+                    placeholder="Foodstuff Name (e.g. Beans)"
                     value={newProdName}
                     onChange={(e) => setNewProdName(e.target.value)}
                     className="border border-stone-300 rounded-xl px-3 py-2"
@@ -1938,7 +2037,7 @@ export default function AdminDashboard() {
                   />
                   <input
                     type="text"
-                    placeholder="Varieties (comma separated)"
+                    placeholder="Varieties (comma separated, e.g. Niger (Big), Red Beans, Bambara Beans)"
                     value={newProdVarieties}
                     onChange={(e) => setNewProdVarieties(e.target.value)}
                     className="border border-stone-300 rounded-xl px-3 py-2"
@@ -1976,15 +2075,15 @@ export default function AdminDashboard() {
                   className="w-full border border-stone-300 rounded-xl px-3 py-2"
                 />
 
-                {/* Optional Market Photo Upload */}
+                {/* Optional Default Market Photo Upload */}
                 <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="font-bold text-stone-800 block">
-                        Market Photo (Optional)
+                        Default Market Photo (Optional)
                       </span>
                       <span className="text-[11px] text-stone-500">
-                        Snap at market or pick from gallery—items without photos still display cleanly
+                        Shown when no variety-specific photo is set; you can also add per-variety photos after saving
                       </span>
                     </div>
                     <label className="inline-flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold px-3 py-2 rounded-xl cursor-pointer transition">
@@ -2090,8 +2189,8 @@ export default function AdminDashboard() {
                                 {isPhotoBusy
                                   ? "Uploading..."
                                   : product.image_url
-                                  ? "Change Photo"
-                                  : "Add Photo"}
+                                  ? "Change Default Photo"
+                                  : "Add Default Photo"}
                               </span>
                               <input
                                 type="file"
@@ -2143,6 +2242,90 @@ export default function AdminDashboard() {
                         </button>
                       </div>
                     </div>
+
+                    {/* Per-Variety Photos */}
+                    {product.varieties && product.varieties.length > 0 && (
+                      <div className="pt-2.5 border-t border-stone-100 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-extrabold text-stone-700">
+                            Variety Photos (auto-swaps on customer selection)
+                          </span>
+                          <span className="text-[10px] text-stone-400">
+                            {Object.keys(product.variety_images || {}).length}/{product.varieties.length} set
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {product.varieties.map((variety) => {
+                            const varUrl = product.variety_images?.[variety];
+                            const busyKey = `${product.id}:${variety}`;
+                            const isVarBusy = uploadingVarietyKey === busyKey;
+
+                            return (
+                              <div
+                                key={variety}
+                                className="flex items-center justify-between gap-2 bg-stone-50 border border-stone-200/80 rounded-xl p-2"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {varUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewImageUrl(varUrl)}
+                                      className="w-9 h-9 rounded-lg overflow-hidden border border-stone-200 shrink-0"
+                                      title={`Preview ${variety}`}
+                                    >
+                                      <img
+                                        src={varUrl}
+                                        alt={variety}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <div className="w-9 h-9 rounded-lg bg-white border border-dashed border-stone-300 flex items-center justify-center text-[9px] font-bold text-stone-400 shrink-0">
+                                      No Pic
+                                    </div>
+                                  )}
+                                  <span className="font-bold text-stone-800 truncate">
+                                    {variety}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
+                                  <label className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:underline cursor-pointer">
+                                    <Camera className="w-3 h-3" />
+                                    <span>
+                                      {isVarBusy ? "..." : varUrl ? "Change" : "Upload"}
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      capture="environment"
+                                      disabled={isVarBusy}
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        if (f) handleUploadVarietyPhoto(product, variety, f);
+                                        e.target.value = "";
+                                      }}
+                                      className="hidden"
+                                    />
+                                  </label>
+
+                                  {varUrl && !isVarBusy && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveVarietyPhoto(product, variety)}
+                                      className="font-bold text-red-600 hover:underline"
+                                    >
+                                      Del
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="space-y-2 pt-2 border-t border-stone-100 text-xs">
                       {(product.product_variants || []).map((v) => (
@@ -2567,7 +2750,7 @@ export default function AdminDashboard() {
                 CHOP<span className="text-amber-400">2</span>DOOR
               </span>{" "}
               <span className="text-emerald-300/80">
-                - Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
+                • Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
               </span>
             </div>
           </div>
