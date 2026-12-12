@@ -51,6 +51,7 @@ type Product = {
   prep_services?: string[] | null;
   notes?: string | null;
   image_url?: string | null;
+  variety_images?: Record<string, string> | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -242,7 +243,8 @@ export default function CustomerStorefront() {
       return (
         p.name.toLowerCase().includes(q) ||
         (p.category || "").toLowerCase().includes(q) ||
-        (p.notes || "").toLowerCase().includes(q)
+        (p.notes || "").toLowerCase().includes(q) ||
+        (p.varieties || []).some((v) => v.toLowerCase().includes(q))
       );
     });
   }, [products, selectedCategory, searchQuery]);
@@ -954,6 +956,17 @@ export default function CustomerStorefront() {
               const activeVar =
                 sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
 
+              const activeVariety =
+                selectedVarieties[product.id] ||
+                (product.varieties && product.varieties.length > 0
+                  ? product.varieties[0]
+                  : "");
+
+              const displayedImageUrl =
+                (activeVariety && product.variety_images?.[activeVariety]) ||
+                product.image_url ||
+                null;
+
               return (
                 <div
                   key={product.id}
@@ -964,14 +977,23 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
-                    {product.image_url && (
-                      <div className="w-full h-36 sm:h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/70">
+                    {displayedImageUrl && (
+                      <div className="relative w-full h-40 sm:h-44 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/70">
                         <img
-                          src={product.image_url}
-                          alt={product.name}
+                          src={displayedImageUrl}
+                          alt={
+                            activeVariety
+                              ? `${product.name} - ${activeVariety}`
+                              : product.name
+                          }
                           loading="lazy"
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover transition-opacity duration-200"
                         />
+                        {activeVariety && product.variety_images?.[activeVariety] && (
+                          <span className="absolute bottom-2 left-2 bg-emerald-950/85 backdrop-blur-xs text-amber-300 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs">
+                            {activeVariety}
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -1009,8 +1031,7 @@ export default function CustomerStorefront() {
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {product.varieties.map((v) => {
-                            const selected =
-                              (selectedVarieties[product.id] || product.varieties![0]) === v;
+                            const selected = activeVariety === v;
                             return (
                               <button
                                 key={v}
