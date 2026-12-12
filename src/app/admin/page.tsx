@@ -28,6 +28,8 @@ import {
   Smartphone,
   Star,
   Sparkles,
+  Camera,
+  Image as ImageIcon,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -38,6 +40,7 @@ const supabase = createClient(
 const DEFAULT_ADMIN_PHONE = "0506680765";
 // Place your logo inside the `public/` folder as `chop2door-logo.jpg`
 const LOGO_SRC = "/chop2door-logo.jpg";
+const PRODUCT_BUCKET = "product-images";
 
 type OrderItemSummary = {
   productName: string;
@@ -86,6 +89,7 @@ type Product = {
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
+  image_url?: string | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -156,6 +160,66 @@ function normalizeLocalPhone(raw: string) {
   return digits;
 }
 
+async function compressMarketPhoto(file: File): Promise<Blob> {
+  if (typeof window === "undefined" || !file.type.startsWith("image/")) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 900;
+      let { width, height } = img;
+
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          resolve(blob || file);
+        },
+        "image/jpeg",
+        0.82
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+function extractStoragePathFromPublicUrl(publicUrl?: string | null): string | null {
+  if (!publicUrl) return null;
+  const marker = `/storage/v1/object/public/${PRODUCT_BUCKET}/`;
+  const idx = publicUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(publicUrl.slice(idx + marker.length));
+}
+
 export default function AdminDashboard() {
   const [unlocked, setUnlocked] = useState(false);
   const [adminPhone, setAdminPhone] = useState(DEFAULT_ADMIN_PHONE);
@@ -207,6 +271,7 @@ export default function AdminDashboard() {
   const [variantPriceEdits, setVariantPriceEdits] = useState<Record<number, string>>({});
   const [savingProductId, setSavingProductId] = useState<number | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<number | null>(null);
+  const [uploadingImageProductId, setUploadingImageProductId] = useState<number | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
 
   const [showAddProductForm, setShowAddProductForm] = useState(false);
@@ -217,6 +282,8 @@ export default function AdminDashboard() {
   const [newProdNotes, setNewProdNotes] = useState("");
   const [newProdUnitLabel, setNewProdUnitLabel] = useState("1 Cup");
   const [newProdPrice, setNewProdPrice] = useState("");
+  const [newProdPhotoFile, setNewProdPhotoFile] = useState<File | null>(null);
+  const [newProdPhotoPreview, setNewProdPhotoPreview] = useState<string | null>(null);
   const [creatingProduct, setCreatingProduct] = useState(false);
 
   const [addingVariantProductId, setAddingVariantProductId] = useState<number | null>(null);
@@ -230,6 +297,30 @@ export default function AdminDashboard() {
   const [reviewFilter, setReviewFilter] = useState<"all" | "visible" | "hidden">("all");
   const [reviewSearch, setReviewSearch] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
+
+  const uploadProductPhoto = async (file: File, productSlug: string): Promise<string> => {
+    const compressedBlob = await compressMarketPhoto(file);
+    const safeSlug =
+      productSlug
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "item";
+    const filePath = `${safeSlug}-${Date.now()}.jpg`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(PRODUCT_BUCKET)
+      .upload(filePath, compressedBlob, {
+        contentType: "image/jpeg",
+        upsert: true,
+      });
+
+    if (uploadError) {
+      throw new Error(uploadError.message);
+    }
+
+    const { data } = supabase.storage.from(PRODUCT_BUCKET).getPublicUrl(filePath);
+    return data.publicUrl;
+  };
 
   const loadAllData = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -750,6 +841,23 @@ export default function AdminDashboard() {
     await loadAllData(true);
   };
 
+  const handleNewProdPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (newProdPhotoPreview) {
+      URL.revokeObjectURL(newProdPhotoPreview);
+    }
+    setNewProdPhotoFile(file);
+    setNewProdPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const clearNewProdPhoto = () => {
+    if (newProdPhotoPreview) {
+      URL.revokeObjectURL(newProdPhotoPreview);
+    }
+    setNewProdPhotoFile(null);
+    setNewProdPhotoPreview(null);
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = newProdName.trim();
@@ -758,6 +866,22 @@ export default function AdminDashboard() {
     if (!name || !unitLabel || Number.isNaN(price) || price <= 0) return;
 
     setCreatingProduct(true);
+    setAdminNotice(null);
+
+    let uploadedImageUrl: string | null = null;
+    if (newProdPhotoFile) {
+      try {
+        uploadedImageUrl = await uploadProductPhoto(newProdPhotoFile, name);
+      } catch (err) {
+        setCreatingProduct(false);
+        setAdminNotice({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to upload photo.",
+        });
+        return;
+      }
+    }
+
     const varietiesArr = newProdVarieties
       .split(",")
       .map((s) => s.trim())
@@ -775,6 +899,7 @@ export default function AdminDashboard() {
         varieties: varietiesArr.length ? varietiesArr : null,
         prep_services: prepArr.length ? prepArr : null,
         notes: newProdNotes.trim() || null,
+        image_url: uploadedImageUrl,
         in_stock: true,
       })
       .select()
@@ -799,13 +924,81 @@ export default function AdminDashboard() {
     setNewProdPrepServices("");
     setNewProdNotes("");
     setNewProdPrice("");
+    clearNewProdPhoto();
     await loadAllData(true);
     setAdminNotice({ type: "success", text: `Added "${name}" to catalog.` });
+  };
+
+  const handleUploadOrReplaceProductPhoto = async (product: Product, file: File) => {
+    setUploadingImageProductId(product.id);
+    setAdminNotice(null);
+
+    try {
+      const publicUrl = await uploadProductPhoto(file, product.name);
+      const oldPath = extractStoragePathFromPublicUrl(product.image_url);
+
+      const { error: updateErr } = await supabase
+        .from("products")
+        .update({ image_url: publicUrl })
+        .eq("id", product.id);
+
+      if (updateErr) {
+        throw new Error(updateErr.message);
+      }
+
+      if (oldPath) {
+        await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+      }
+
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, image_url: publicUrl } : p))
+      );
+      setAdminNotice({ type: "success", text: `Updated photo for "${product.name}".` });
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not upload photo.",
+      });
+    } finally {
+      setUploadingImageProductId(null);
+    }
+  };
+
+  const handleRemoveProductPhoto = async (product: Product) => {
+    if (!product.image_url) return;
+    if (!window.confirm(`Remove photo from "${product.name}"?`)) return;
+
+    setUploadingImageProductId(product.id);
+    setAdminNotice(null);
+
+    const oldPath = extractStoragePathFromPublicUrl(product.image_url);
+    const { error } = await supabase
+      .from("products")
+      .update({ image_url: null })
+      .eq("id", product.id);
+
+    if (error) {
+      setUploadingImageProductId(null);
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    if (oldPath) {
+      await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+    }
+
+    setUploadingImageProductId(null);
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, image_url: null } : p))
+    );
+    setAdminNotice({ type: "success", text: `Removed photo from "${product.name}".` });
   };
 
   const handleDeleteProduct = async (product: Product) => {
     if (!window.confirm(`Delete "${product.name}" and all its measurement variants?`)) return;
     setDeletingProductId(product.id);
+    const oldPath = extractStoragePathFromPublicUrl(product.image_url);
+
     await supabase.from("product_variants").delete().eq("product_id", product.id);
     const { error } = await supabase.from("products").delete().eq("id", product.id);
     setDeletingProductId(null);
@@ -814,6 +1007,11 @@ export default function AdminDashboard() {
       setAdminNotice({ type: "error", text: error.message });
       return;
     }
+
+    if (oldPath) {
+      await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+    }
+
     setProducts((prev) => prev.filter((p) => p.id !== product.id));
     setAdminNotice({ type: "success", text: `Deleted "${product.name}".` });
   };
@@ -1681,7 +1879,7 @@ export default function AdminDashboard() {
                           <p className="text-xs text-stone-500">
                             {[item.variety, item.prepService].filter(Boolean).join(" • ") ||
                               "Standard prep"}{" "}
-                            • Orders: {item.orderCodes.join(", ")}
+                            - Orders: {item.orderCodes.join(", ")}
                           </p>
                         </div>
                       </div>
@@ -1777,10 +1975,61 @@ export default function AdminDashboard() {
                   onChange={(e) => setNewProdNotes(e.target.value)}
                   className="w-full border border-stone-300 rounded-xl px-3 py-2"
                 />
+
+                {/* Optional Market Photo Upload */}
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-stone-800 block">
+                        Market Photo (Optional)
+                      </span>
+                      <span className="text-[11px] text-stone-500">
+                        Snap at market or pick from gallery—items without photos still display cleanly
+                      </span>
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold px-3 py-2 rounded-xl cursor-pointer transition">
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{newProdPhotoFile ? "Change Photo" : "Take / Choose Photo"}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleNewProdPhotoChange}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {newProdPhotoPreview && (
+                    <div className="flex items-center gap-3 pt-1">
+                      <img
+                        src={newProdPhotoPreview}
+                        alt="New product preview"
+                        className="w-16 h-16 rounded-xl object-cover border border-stone-200"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-stone-800 truncate">
+                          {newProdPhotoFile?.name}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={clearNewProdPhoto}
+                          className="text-red-600 font-bold hover:underline mt-0.5"
+                        >
+                          Remove photo
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowAddProductForm(false)}
+                    onClick={() => {
+                      clearNewProdPhoto();
+                      setShowAddProductForm(false);
+                    }}
                     className="px-3 py-2 rounded-xl bg-stone-100 font-bold"
                   >
                     Cancel
@@ -1790,142 +2039,202 @@ export default function AdminDashboard() {
                     disabled={creatingProduct}
                     className="px-4 py-2 rounded-xl bg-emerald-950 text-amber-300 font-extrabold"
                   >
-                    {creatingProduct ? "Saving..." : "Save Foodstuff"}
+                    {creatingProduct ? "Uploading & Saving..." : "Save Foodstuff"}
                   </button>
                 </div>
               </form>
             )}
 
             <div className="grid md:grid-cols-2 gap-4">
-              {filteredCatalog.map((product) => (
-                <div
-                  key={product.id}
-                  className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3 shadow-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-black text-base text-stone-900">{product.name}</h3>
-                      <p className="text-[11px] text-stone-500">
-                        {product.category || "General"}
-                        {product.varieties?.length ? ` • ${product.varieties.join(", ")}` : ""}
-                      </p>
+              {filteredCatalog.map((product) => {
+                const isPhotoBusy = uploadingImageProductId === product.id;
+
+                return (
+                  <div
+                    key={product.id}
+                    className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3 shadow-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {product.image_url ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewImageUrl(product.image_url || null)}
+                            title="View full photo"
+                            className="w-12 h-12 rounded-xl overflow-hidden border border-stone-200 shrink-0 hover:opacity-90"
+                          >
+                            <img
+                              src={product.image_url}
+                              alt={product.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-stone-100 border border-dashed border-stone-300 flex items-center justify-center text-stone-400 shrink-0">
+                            <ImageIcon className="w-5 h-5" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0">
+                          <h3 className="font-black text-base text-stone-900 truncate">
+                            {product.name}
+                          </h3>
+                          <p className="text-[11px] text-stone-500 truncate">
+                            {product.category || "General"}
+                            {product.varieties?.length ? ` • ${product.varieties.join(", ")}` : ""}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <label className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline cursor-pointer">
+                              <Camera className="w-3 h-3" />
+                              <span>
+                                {isPhotoBusy
+                                  ? "Uploading..."
+                                  : product.image_url
+                                  ? "Change Photo"
+                                  : "Add Photo"}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                capture="environment"
+                                disabled={isPhotoBusy}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleUploadOrReplaceProductPhoto(product, f);
+                                  e.target.value = "";
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                            {product.image_url && !isPhotoBusy && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveProductPhoto(product)}
+                                className="text-[11px] font-bold text-red-600 hover:underline"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={savingProductId === product.id}
+                          onClick={() => handleToggleStock(product)}
+                          className={`text-xs font-extrabold px-3 py-1 rounded-full ${
+                            product.in_stock
+                              ? "bg-emerald-100 text-emerald-900"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {product.in_stock ? "In Stock" : "Out of Stock"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingProductId === product.id}
+                          onClick={() => handleDeleteProduct(product)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                          title="Delete Foodstuff"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={savingProductId === product.id}
-                        onClick={() => handleToggleStock(product)}
-                        className={`text-xs font-extrabold px-3 py-1 rounded-full ${
-                          product.in_stock
-                            ? "bg-emerald-100 text-emerald-900"
-                            : "bg-red-100 text-red-700"
-                        }`}
-                      >
-                        {product.in_stock ? "In Stock" : "Out of Stock"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingProductId === product.id}
-                        onClick={() => handleDeleteProduct(product)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
-                        title="Delete Foodstuff"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                    <div className="space-y-2 pt-2 border-t border-stone-100 text-xs">
+                      {(product.product_variants || []).map((v) => (
+                        <div key={v.id} className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-stone-700">{v.unit_label}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-stone-400">GH₵</span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={variantPriceEdits[v.id] ?? String(v.price_ghc)}
+                              onChange={(e) =>
+                                setVariantPriceEdits((prev) => ({
+                                  ...prev,
+                                  [v.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 border border-stone-300 rounded-lg px-2 py-1 text-right font-extrabold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVariant(v.id)}
+                              className="p-1 text-stone-400 hover:text-red-600"
+                              title="Remove unit"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
 
-                  <div className="space-y-2 pt-2 border-t border-stone-100 text-xs">
-                    {(product.product_variants || []).map((v) => (
-                      <div key={v.id} className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-stone-700">{v.unit_label}</span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-stone-400">GH₵</span>
+                      {addingVariantProductId === product.id ? (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <input
+                            type="text"
+                            placeholder="Unit (e.g. 1 Rubber)"
+                            value={newVarLabel}
+                            onChange={(e) => setNewVarLabel(e.target.value)}
+                            className="flex-1 border border-stone-300 rounded-lg px-2.5 py-1"
+                          />
                           <input
                             type="number"
                             step="0.01"
-                            value={variantPriceEdits[v.id] ?? String(v.price_ghc)}
-                            onChange={(e) =>
-                              setVariantPriceEdits((prev) => ({
-                                ...prev,
-                                [v.id]: e.target.value,
-                              }))
-                            }
-                            className="w-24 border border-stone-300 rounded-lg px-2 py-1 text-right font-extrabold"
+                            placeholder="GH₵"
+                            value={newVarPrice}
+                            onChange={(e) => setNewVarPrice(e.target.value)}
+                            className="w-20 border border-stone-300 rounded-lg px-2 py-1"
                           />
                           <button
                             type="button"
-                            onClick={() => handleDeleteVariant(v.id)}
-                            className="p-1 text-stone-400 hover:text-red-600"
-                            title="Remove unit"
+                            onClick={() => handleAddVariant(product.id)}
+                            className="bg-emerald-900 text-amber-300 font-bold px-2.5 py-1 rounded-lg"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            Add
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAddingVariantProductId(null)}
+                            className="text-stone-500 px-1.5"
+                          >
+                            <X className="w-4 h-4" />
                           </button>
                         </div>
-                      </div>
-                    ))}
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddingVariantProductId(product.id);
+                            setNewVarLabel("");
+                            setNewVarPrice("");
+                          }}
+                          className="text-[11px] font-extrabold text-emerald-800 hover:underline"
+                        >
+                          + Add measurement unit
+                        </button>
+                      )}
+                    </div>
 
-                    {addingVariantProductId === product.id ? (
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <input
-                          type="text"
-                          placeholder="Unit (e.g. 1 Rubber)"
-                          value={newVarLabel}
-                          onChange={(e) => setNewVarLabel(e.target.value)}
-                          className="flex-1 border border-stone-300 rounded-lg px-2.5 py-1"
-                        />
-                        <input
-                          type="number"
-                          step="0.01"
-                          placeholder="GH₵"
-                          value={newVarPrice}
-                          onChange={(e) => setNewVarPrice(e.target.value)}
-                          className="w-20 border border-stone-300 rounded-lg px-2 py-1"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleAddVariant(product.id)}
-                          className="bg-emerald-900 text-amber-300 font-bold px-2.5 py-1 rounded-lg"
-                        >
-                          Add
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAddingVariantProductId(null)}
-                          className="text-stone-500 px-1.5"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ) : (
+                    <div className="pt-2 flex justify-end">
                       <button
                         type="button"
-                        onClick={() => {
-                          setAddingVariantProductId(product.id);
-                          setNewVarLabel("");
-                          setNewVarPrice("");
-                        }}
-                        className="text-[11px] font-extrabold text-emerald-800 hover:underline"
+                        disabled={savingProductId === product.id}
+                        onClick={() => handleSaveProductPrices(product)}
+                        className="inline-flex items-center gap-1.5 bg-emerald-950 hover:bg-emerald-900 text-amber-300 text-xs font-extrabold px-3.5 py-2 rounded-xl"
                       >
-                        + Add measurement unit
+                        <Save className="w-3.5 h-3.5" />
+                        {savingProductId === product.id ? "Saving..." : "Save Prices"}
                       </button>
-                    )}
+                    </div>
                   </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={savingProductId === product.id}
-                      onClick={() => handleSaveProductPrices(product)}
-                      className="inline-flex items-center gap-1.5 bg-emerald-950 hover:bg-emerald-900 text-amber-300 text-xs font-extrabold px-3.5 py-2 rounded-xl"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      {savingProductId === product.id ? "Saving..." : "Save Prices"}
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         ) : activeTab === "profit" ? (
@@ -1990,7 +2299,9 @@ export default function AdminDashboard() {
                 </p>
               </div>
               <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
-                <p className="text-[11px] font-bold text-stone-500 uppercase">Milling, Pack &amp; Rider</p>
+                <p className="text-[11px] font-bold text-stone-500 uppercase">
+                  Milling, Pack &amp; Rider
+                </p>
                 <p className="text-xl font-black text-stone-800 mt-1">
                   GH₵ {(profitSummary.totalMillingCost + profitSummary.totalRiderFee).toFixed(2)}
                 </p>
@@ -2256,7 +2567,7 @@ export default function AdminDashboard() {
                 CHOP<span className="text-amber-400">2</span>DOOR
               </span>{" "}
               <span className="text-emerald-300/80">
-                • Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
+                - Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
               </span>
             </div>
           </div>
@@ -2267,7 +2578,7 @@ export default function AdminDashboard() {
         </div>
       </footer>
 
-      {/* Receipt Image Preview Modal */}
+      {/* Receipt / Product Photo Preview Modal */}
       {previewImageUrl && (
         <div
           onClick={() => setPreviewImageUrl(null)}
@@ -2278,7 +2589,7 @@ export default function AdminDashboard() {
             className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl"
           >
             <div className="px-4 py-3 bg-emerald-950 text-white flex items-center justify-between">
-              <span className="font-bold text-xs">MoMo Payment Receipt</span>
+              <span className="font-bold text-xs">Photo Preview</span>
               <button
                 type="button"
                 onClick={() => setPreviewImageUrl(null)}
@@ -2290,7 +2601,7 @@ export default function AdminDashboard() {
             <div className="p-4 bg-stone-100 flex items-center justify-center max-h-[75vh] overflow-auto">
               <img
                 src={previewImageUrl}
-                alt="MoMo Receipt"
+                alt="Photo preview"
                 className="max-h-[68vh] w-auto rounded-xl object-contain"
               />
             </div>
