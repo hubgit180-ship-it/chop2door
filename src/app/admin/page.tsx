@@ -2083,16 +2083,15 @@ export default function AdminDashboard() {
                         Default Market Photo (Optional)
                       </span>
                       <span className="text-[11px] text-stone-500">
-                        Shown when no variety-specific photo is set; you can also add per-variety photos after saving
+                        Pick from gallery or camera; you can also add per-variety photos after saving
                       </span>
                     </div>
                     <label className="inline-flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold px-3 py-2 rounded-xl cursor-pointer transition">
                       <Camera className="w-3.5 h-3.5" />
-                      <span>{newProdPhotoFile ? "Change Photo" : "Take / Choose Photo"}</span>
+                      <span>{newProdPhotoFile ? "Change Photo" : "Choose Photo"}</span>
                       <input
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         onChange={handleNewProdPhotoChange}
                         className="hidden"
                       />
@@ -2195,7 +2194,6 @@ export default function AdminDashboard() {
                               <input
                                 type="file"
                                 accept="image/*"
-                                capture="environment"
                                 disabled={isPhotoBusy}
                                 onChange={(e) => {
                                   const f = e.target.files?.[0];
@@ -2299,7 +2297,6 @@ export default function AdminDashboard() {
                                     <input
                                       type="file"
                                       accept="image/*"
-                                      capture="environment"
                                       disabled={isVarBusy}
                                       onChange={(e) => {
                                         const f = e.target.files?.[0];
