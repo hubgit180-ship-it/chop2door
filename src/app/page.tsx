@@ -50,6 +50,7 @@ type Product = {
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
+  image_url?: string | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -963,6 +964,17 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
+                    {product.image_url && (
+                      <div className="w-full h-36 sm:h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/70">
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
                         {product.category && (
