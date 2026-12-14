@@ -52,6 +52,12 @@ type Product = {
   image?: string | null;
   photo_url?: string | null;
   imageUrl?: string | null;
+  image_path?: string | null;
+  img_url?: string | null;
+  thumbnail_url?: string | null;
+  thumbnail?: string | null;
+  media_url?: string | null;
+  images?: unknown;
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
@@ -132,15 +138,36 @@ function toGhanaIntlPhone(raw: string) {
 }
 
 function getRawProductImage(product: Product): string | null {
-  const candidates = [
-    product.image_url,
-    product.image,
-    product.photo_url,
-    product.imageUrl,
+  const record = product as Record<string, unknown>;
+  const candidates: unknown[] = [
+    record.image_url,
+    record.image,
+    record.photo_url,
+    record.imageUrl,
+    record.image_path,
+    record.img_url,
+    record.thumbnail_url,
+    record.thumbnail,
+    record.media_url,
+    record.images,
   ];
+
   for (const val of candidates) {
     if (typeof val === "string" && val.trim().length > 0) {
       return val.trim();
+    }
+    if (Array.isArray(val) && val.length > 0) {
+      const first = val[0];
+      if (typeof first === "string" && first.trim().length > 0) {
+        return first.trim();
+      }
+      if (first && typeof first === "object") {
+        const obj = first as Record<string, unknown>;
+        const nested = obj.url ?? obj.image_url ?? obj.path ?? obj.publicUrl;
+        if (typeof nested === "string" && nested.trim().length > 0) {
+          return nested.trim();
+        }
+      }
     }
   }
   return null;
@@ -157,8 +184,18 @@ function resolveProductImageSrc(rawUrl?: string | null): string | null {
   ) {
     return cleaned;
   }
-  const withoutPublic = cleaned.replace(/^public\//, "");
-  return withoutPublic.startsWith("/") ? withoutPublic : `/${withoutPublic}`;
+  if (cleaned.startsWith("/")) {
+    return cleaned;
+  }
+  if (cleaned.startsWith("public/")) {
+    return `/${cleaned.replace(/^public\//, "")}`;
+  }
+  // If admin saved a Supabase Storage path like "products/beans.jpg" or "beans.jpg"
+  const normalizedBucketPath = cleaned.replace(/^product-images\//, "");
+  const { data } = supabase.storage
+    .from("product-images")
+    .getPublicUrl(normalizedBucketPath);
+  return data?.publicUrl || `/${cleaned}`;
 }
 
 export default function CustomerStorefront() {
@@ -231,6 +268,20 @@ export default function CustomerStorefront() {
         const list = prodRes.data as Product[];
         setProducts(list);
         setBrokenImages({});
+
+        console.log(
+          "Loaded products image debug:",
+          list.map((item) => {
+            const raw = getRawProductImage(item);
+            return {
+              id: item.id,
+              name: item.name,
+              rawImage: raw,
+              resolvedImage: resolveProductImageSrc(raw),
+              keys: Object.keys(item),
+            };
+          })
+        );
 
         const defaultVars: Record<number, number> = {};
         const defaultVariety: Record<number, string> = {};
@@ -1014,7 +1065,9 @@ export default function CustomerStorefront() {
                             if (!isBroken) {
                               console.warn(
                                 `Product image failed to load for "${product.name}" (id=${product.id}):`,
-                                rawImg
+                                rawImg,
+                                "-> resolved to:",
+                                imgToRender
                               );
                               setBrokenImages((prev) => ({ ...prev, [product.id]: true }));
                             }
