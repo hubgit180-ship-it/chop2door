@@ -21,6 +21,7 @@ import {
   Receipt,
   Share2,
   Phone,
+  Eye,
 } from "lucide-react";
 import FlyerShareModal from "@/components/FlyerShareModal";
 
@@ -132,6 +133,15 @@ type TrackedOrder = {
   items_summary: OrderSummaryLine[] | null;
 };
 
+type PreviewModalData = {
+  product: Product;
+  imageUrl: string;
+  variety: string | null;
+  prepService: string | null;
+  unitLabel: string | null;
+  priceGhc: number | null;
+};
+
 const CAPE_COAST_ZONES = [
   { name: "Abura", label: "Abura (GH₵ 10)", fee: 10 },
   { name: "Kakumdo", label: "Kakumdo (GH₵ 10)", fee: 10 },
@@ -192,6 +202,11 @@ function getRawProductImage(
   product: Product,
   selectedVariety?: string | null
 ): string | null {
+  const mapped = getMappedProductAsset(product.name, selectedVariety);
+  if (mapped) {
+    return mapped;
+  }
+
   const record = product as Record<string, unknown>;
   const candidates: unknown[] = [
     record.image_url,
@@ -225,7 +240,7 @@ function getRawProductImage(
     }
   }
 
-  return getMappedProductAsset(product.name, selectedVariety);
+  return null;
 }
 
 function resolveProductImageSrc(rawUrl?: string | null): string | null {
@@ -265,6 +280,7 @@ export default function CustomerStorefront() {
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
+  const [previewData, setPreviewData] = useState<PreviewModalData | null>(null);
 
   const [flyerModalOpen, setFlyerModalOpen] = useState(false);
 
@@ -373,6 +389,37 @@ export default function CustomerStorefront() {
       );
     });
   }, [products, selectedCategory, searchQuery]);
+
+  const handleOpenPreview = (
+    product: Product,
+    imageUrl: string,
+    varietyOverride?: string | null
+  ) => {
+    const sortedVars = [...(product.product_variants || [])].sort(
+      (a, b) => Number(a.price_ghc) - Number(b.price_ghc)
+    );
+    const activeVarId = selectedVariants[product.id] ?? sortedVars[0]?.id;
+    const activeVar = sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
+    const activeVariety =
+      varietyOverride !== undefined
+        ? varietyOverride
+        : selectedVarieties[product.id] ||
+          (product.varieties && product.varieties[0]) ||
+          null;
+    const activePrep =
+      selectedPreps[product.id] ||
+      (product.prep_services && product.prep_services[0]) ||
+      null;
+
+    setPreviewData({
+      product,
+      imageUrl,
+      variety: activeVariety,
+      prepService: activePrep,
+      unitLabel: activeVar ? activeVar.unit_label : null,
+      priceGhc: activeVar ? Number(activeVar.price_ghc) : null,
+    });
+  };
 
   const handleAddToCart = (product: Product) => {
     if (!product.in_stock) return;
@@ -1029,7 +1076,7 @@ export default function CustomerStorefront() {
                 Cape Coast Market Foodstuffs
               </h2>
               <p className="text-[11px] sm:text-xs text-stone-500">
-                Select variety, prep/milling, and measurement size
+                Select variety, prep/milling, and measurement size • Tap any photo to enlarge
               </p>
             </div>
 
@@ -1102,18 +1149,32 @@ export default function CustomerStorefront() {
                 >
                   <div className="space-y-3.5">
                     {imgToRender && (
-                      <div className="w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenPreview(product, imgToRender, activeVariety)
+                        }
+                        className="group relative w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80 block text-left focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      >
                         <img
                           src={imgToRender}
-                          alt={product.name}
+                          alt={
+                            activeVariety
+                              ? `${product.name} - ${activeVariety}`
+                              : product.name
+                          }
                           onError={() => {
                             if (!isBroken) {
                               setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }));
                             }
                           }}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
                         />
-                      </div>
+                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 bg-emerald-950/85 text-amber-300 text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow">
+                          <Eye className="w-3 h-3" />
+                          <span>Tap to View</span>
+                        </span>
+                      </button>
                     )}
 
                     <div className="flex items-start justify-between gap-2">
@@ -1128,15 +1189,30 @@ export default function CustomerStorefront() {
                         </h3>
                       </div>
 
-                      <span
-                        className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full shrink-0 ${
-                          product.in_stock
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-700"
-                        }`}
-                      >
-                        {product.in_stock ? "In Stock" : "Out"}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {imgToRender && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenPreview(product, imgToRender, activeVariety)
+                            }
+                            className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-800 text-[10px] font-extrabold px-2 py-1 rounded-full transition"
+                            title="View full item picture"
+                          >
+                            <Eye className="w-3 h-3 text-emerald-800" />
+                            <span>Photo</span>
+                          </button>
+                        )}
+                        <span
+                          className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                            product.in_stock
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {product.in_stock ? "In Stock" : "Out"}
+                        </span>
+                      </div>
                     </div>
 
                     {product.notes && (
@@ -1152,13 +1228,19 @@ export default function CustomerStorefront() {
                           {product.varieties.map((v) => {
                             const selected =
                               (selectedVarieties[product.id] || product.varieties![0]) === v;
+                            const varietyImg = resolveProductImageSrc(
+                              getRawProductImage(product, v)
+                            );
                             return (
                               <button
                                 key={v}
                                 type="button"
-                                onClick={() =>
-                                  setSelectedVarieties((prev) => ({ ...prev, [product.id]: v }))
-                                }
+                                onClick={() => {
+                                  setSelectedVarieties((prev) => ({ ...prev, [product.id]: v }));
+                                  if (varietyImg) {
+                                    handleOpenPreview(product, varietyImg, v);
+                                  }
+                                }}
                                 className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition ${
                                   selected
                                     ? "bg-emerald-900 border-emerald-900 text-white"
@@ -1402,6 +1484,91 @@ export default function CustomerStorefront() {
           </form>
         </section>
       </main>
+
+      {/* Item Picture Preview Modal */}
+      {previewData && (
+        <div
+          onClick={() => setPreviewData(null)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3.5 sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+          >
+            <div className="px-4 py-3 bg-emerald-950 text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3 className="font-black text-sm sm:text-base truncate">
+                  {previewData.product.name}
+                  {previewData.variety ? ` — ${previewData.variety}` : ""}
+                </h3>
+                {previewData.product.category && (
+                  <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                    {previewData.product.category}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewData(null)}
+                className="p-1.5 rounded-lg hover:bg-emerald-800 shrink-0"
+                aria-label="Close picture preview"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 overflow-y-auto">
+              <div className="w-full max-h-80 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 flex items-center justify-center">
+                <img
+                  src={previewData.imageUrl}
+                  alt={
+                    previewData.variety
+                      ? `${previewData.product.name} - ${previewData.variety}`
+                      : previewData.product.name
+                  }
+                  className="w-full max-h-80 object-contain"
+                />
+              </div>
+
+              {previewData.product.notes && (
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  {previewData.product.notes}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 text-xs">
+                <div className="space-y-0.5">
+                  {(previewData.unitLabel || previewData.prepService) && (
+                    <p className="text-stone-500">
+                      {[previewData.unitLabel, previewData.prepService]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </p>
+                  )}
+                  <p className="text-base font-black text-emerald-950">
+                    {previewData.priceGhc !== null
+                      ? `GH₵ ${previewData.priceGhc.toFixed(2)}`
+                      : "Price on selection"}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!previewData.product.in_stock}
+                  onClick={() => {
+                    handleAddToCart(previewData.product);
+                    setPreviewData(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 disabled:bg-stone-300 text-amber-300 disabled:text-stone-600 font-extrabold text-xs px-4 py-3 rounded-xl transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add to Basket</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-10">
