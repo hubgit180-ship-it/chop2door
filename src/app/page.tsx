@@ -973,7 +973,8 @@ export default function CustomerStorefront() {
               const activeVar =
                 sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
               const resolvedImg = resolveProductImageSrc(product.image_url);
-              const showProductImg = Boolean(resolvedImg) && !brokenImages[product.id];
+              const imgToRender =
+                resolvedImg && !brokenImages[product.id] ? resolvedImg : LOGO_SRC;
 
               return (
                 <div
@@ -985,18 +986,16 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
-                    {showProductImg && resolvedImg && (
-                      <div className="w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80">
-                        <img
-                          src={resolvedImg}
-                          alt={product.name}
-                          onError={() =>
-                            setBrokenImages((prev) => ({ ...prev, [product.id]: true }))
-                          }
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
+                    <div className="w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80">
+                      <img
+                        src={imgToRender}
+                        alt={product.name}
+                        onError={() =>
+                          setBrokenImages((prev) => ({ ...prev, [product.id]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
 
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
