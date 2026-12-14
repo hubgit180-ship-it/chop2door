@@ -993,7 +993,7 @@ export default function CustomerStorefront() {
               const rawImg = getRawProductImage(product);
               const resolvedImg = resolveProductImageSrc(rawImg);
               const isBroken = Boolean(brokenImages[product.id]);
-              const imgToRender = resolvedImg && !isBroken ? resolvedImg : LOGO_SRC;
+              const imgToRender = resolvedImg && !isBroken ? resolvedImg : null;
 
               return (
                 <div
@@ -1005,22 +1005,24 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
-                    <div className="w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80">
-                      <img
-                        src={imgToRender}
-                        alt={product.name}
-                        onError={() => {
-                          if (!isBroken) {
-                            console.warn(
-                              `Product image failed to load for "${product.name}" (id=${product.id}):`,
-                              rawImg
-                            );
-                            setBrokenImages((prev) => ({ ...prev, [product.id]: true }));
-                          }
-                        }}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
+                    {imgToRender && (
+                      <div className="w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80">
+                        <img
+                          src={imgToRender}
+                          alt={product.name}
+                          onError={() => {
+                            if (!isBroken) {
+                              console.warn(
+                                `Product image failed to load for "${product.name}" (id=${product.id}):`,
+                                rawImg
+                              );
+                              setBrokenImages((prev) => ({ ...prev, [product.id]: true }));
+                            }
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
 
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
