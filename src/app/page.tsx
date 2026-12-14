@@ -36,6 +36,7 @@ const STORE_URL = "https://chop2door.markets";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
 const LOGO_SRC = "/chop2door-logo.jpg";
 const FLYER_SRC = LOGO_SRC;
+const FALLBACK_PICS = [LOGO_SRC];
 
 const PRODUCT_IMAGE_MAP: Record<string, string> = {
   "bambara beans": "/products/Bambara Beans (Aboboi).jpeg",
@@ -231,6 +232,11 @@ function getRawProductImage(
   }
 
   return null;
+}
+
+function getFallbackPic(productId: number): string {
+  const idx = Math.abs(productId) % FALLBACK_PICS.length;
+  return FALLBACK_PICS[idx] || LOGO_SRC;
 }
 
 function safeEncodePath(path: string): string {
@@ -1116,7 +1122,8 @@ export default function CustomerStorefront() {
               const resolvedImg = resolveProductImageSrc(rawImg);
               const brokenKey = `${product.id}|${resolvedImg || ""}`;
               const isBroken = Boolean(brokenImages[brokenKey]);
-              const imgToRender = resolvedImg && !isBroken ? resolvedImg : LOGO_SRC;
+              const fallbackPic = getFallbackPic(product.id);
+              const imgToRender = resolvedImg && !isBroken ? resolvedImg : fallbackPic;
               const isPictureShown = activePictureProductId === product.id;
 
               return (
