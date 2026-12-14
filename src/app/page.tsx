@@ -36,7 +36,6 @@ const STORE_URL = "https://chop2door.markets";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
 const LOGO_SRC = "/chop2door-logo.jpg";
 const FLYER_SRC = LOGO_SRC;
-const FALLBACK_PICS = [LOGO_SRC];
 
 const PRODUCT_IMAGE_MAP: Record<string, string> = {
   "bambara beans": "/products/Bambara Beans (Aboboi).jpeg",
@@ -296,11 +295,6 @@ function getRawProductImage(
   return null;
 }
 
-function getFallbackPic(productId: number): string {
-  const idx = Math.abs(productId) % FALLBACK_PICS.length;
-  return FALLBACK_PICS[idx] || LOGO_SRC;
-}
-
 function safeEncodePath(path: string): string {
   try {
     return encodeURI(decodeURI(path));
@@ -345,7 +339,6 @@ export default function CustomerStorefront() {
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number>>({});
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
-  const [activePictureProductId, setActivePictureProductId] = useState<number | null>(null);
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
 
   const imageAreaRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -461,11 +454,6 @@ export default function CustomerStorefront() {
   const showInPictureArea = (productId: number, variety?: string) => {
     if (variety !== undefined) {
       setSelectedVarieties((prev) => ({ ...prev, [productId]: variety }));
-    }
-    setActivePictureProductId(productId);
-    const el = imageAreaRefs.current[productId];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   };
 
@@ -1184,9 +1172,7 @@ export default function CustomerStorefront() {
               const resolvedImg = resolveProductImageSrc(rawImg);
               const brokenKey = `${product.id}|${resolvedImg || ""}`;
               const isBroken = Boolean(brokenImages[brokenKey]);
-              const fallbackPic = getFallbackPic(product.id);
-              const imgToRender = resolvedImg && !isBroken ? resolvedImg : fallbackPic;
-              const isPictureShown = activePictureProductId === product.id;
+              const imgToRender = resolvedImg && !isBroken ? resolvedImg : null;
 
               return (
                 <div
@@ -1199,28 +1185,29 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
-                    <div
-                      ref={(node) => {
-                        imageAreaRefs.current[product.id] = node;
-                      }}
-                      className="w-full h-44 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80"
-                    >
-                      <img
-                        key={`${product.id}-${imgToRender}-${isPictureShown ? "active" : "idle"}`}
-                        src={imgToRender}
-                        alt={
-                          activeVariety
-                            ? `${product.name} - ${activeVariety}`
-                            : product.name
-                        }
-                        onError={() => {
-                          if (!isBroken && resolvedImg) {
-                            setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }));
-                          }
+                    {imgToRender && (
+                      <div
+                        ref={(node) => {
+                          imageAreaRefs.current[product.id] = node;
                         }}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
+                        className="w-full h-44 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80"
+                      >
+                        <img
+                          src={imgToRender}
+                          alt={
+                            activeVariety
+                              ? `${product.name} - ${activeVariety}`
+                              : product.name
+                          }
+                          onError={() => {
+                            if (!isBroken && resolvedImg) {
+                              setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }));
+                            }
+                          }}
+                          className="w-full h-full object-cover transition-opacity duration-150"
+                        />
+                      </div>
+                    )}
 
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
