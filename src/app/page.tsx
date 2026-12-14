@@ -128,10 +128,26 @@ function toGhanaIntlPhone(raw: string) {
   return `233${digits}`;
 }
 
+function resolveProductImageSrc(rawUrl?: string | null): string | null {
+  if (!rawUrl) return null;
+  const cleaned = rawUrl.trim().replace(/\\/g, "/");
+  if (!cleaned) return null;
+  if (
+    cleaned.startsWith("http://") ||
+    cleaned.startsWith("https://") ||
+    cleaned.startsWith("data:image/")
+  ) {
+    return cleaned;
+  }
+  const withoutPublic = cleaned.replace(/^public\//, "");
+  return withoutPublic.startsWith("/") ? withoutPublic : `/${withoutPublic}`;
+}
+
 export default function CustomerStorefront() {
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
+  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
 
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -196,6 +212,7 @@ export default function CustomerStorefront() {
       if (!prodRes.error && prodRes.data) {
         const list = prodRes.data as Product[];
         setProducts(list);
+        setBrokenImages({});
 
         const defaultVars: Record<number, number> = {};
         const defaultVariety: Record<number, string> = {};
@@ -955,6 +972,8 @@ export default function CustomerStorefront() {
               const activeVarId = selectedVariants[product.id] ?? sortedVars[0]?.id;
               const activeVar =
                 sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
+              const resolvedImg = resolveProductImageSrc(product.image_url);
+              const showProductImg = Boolean(resolvedImg) && !brokenImages[product.id];
 
               return (
                 <div
@@ -966,11 +985,14 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
-                    {product.image_url && (
+                    {showProductImg && resolvedImg && (
                       <div className="w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80">
                         <img
-                          src={product.image_url}
+                          src={resolvedImg}
                           alt={product.name}
+                          onError={() =>
+                            setBrokenImages((prev) => ({ ...prev, [product.id]: true }))
+                          }
                           className="w-full h-full object-cover"
                         />
                       </div>
