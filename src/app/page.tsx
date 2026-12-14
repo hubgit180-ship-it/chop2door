@@ -37,6 +37,26 @@ const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
 const LOGO_SRC = "/chop2door-logo.jpg";
 const FLYER_SRC = LOGO_SRC;
 
+const PRODUCT_IMAGE_MAP: Record<string, string> = {
+  "bambara beans": "/products/Bambara Beans (Aboboi).jpeg",
+  "bambara beans (aboboi)": "/products/Bambara Beans (Aboboi).jpeg",
+  aboboi: "/products/Bambara Beans (Aboboi).jpeg",
+  "burkina beans": "/products/Burkina Beans.jpeg",
+  "butter beans": "/products/Butter Beans.jpeg",
+  beef: "/products/Beef.jpeg",
+  "cow meat": "/products/Cow Meat.jpeg",
+  cow: "/products/Cow Meat.jpeg",
+  "cassava dough": "/products/Cassava Dough.jpeg",
+  "corn dough": "/products/Corn Dough.jpeg",
+  "chicken back": "/products/Chicken Back (Only).jpeg",
+  "chicken back (only)": "/products/Chicken Back (Only).jpeg",
+  "chicken drums": "/products/Chicken Drums (Only).jpeg",
+  "chicken drums (only)": "/products/Chicken Drums (Only).jpeg",
+  "chicken drumsticks": "/products/Chicken Drums (Only).jpeg",
+  "chicken wings": "/products/Chicken Wings (Only).jpeg",
+  "chicken wings (only)": "/products/Chicken Wings (Only).jpeg",
+};
+
 type Variant = {
   id: number;
   product_id: number;
@@ -137,7 +157,41 @@ function toGhanaIntlPhone(raw: string) {
   return `233${digits}`;
 }
 
-function getRawProductImage(product: Product): string | null {
+function normalizeKey(value?: string | null): string {
+  return (value || "")
+    .toLowerCase()
+    .replace(/\s*\(\d+\)\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getMappedProductAsset(
+  productName?: string | null,
+  selectedVariety?: string | null
+): string | null {
+  const varietyKey = normalizeKey(selectedVariety);
+  if (varietyKey && PRODUCT_IMAGE_MAP[varietyKey]) {
+    return PRODUCT_IMAGE_MAP[varietyKey];
+  }
+
+  const nameKey = normalizeKey(productName);
+  if (nameKey && PRODUCT_IMAGE_MAP[nameKey]) {
+    return PRODUCT_IMAGE_MAP[nameKey];
+  }
+
+  for (const [key, assetPath] of Object.entries(PRODUCT_IMAGE_MAP)) {
+    if (nameKey && nameKey.includes(key)) {
+      return assetPath;
+    }
+  }
+
+  return null;
+}
+
+function getRawProductImage(
+  product: Product,
+  selectedVariety?: string | null
+): string | null {
   const record = product as Record<string, unknown>;
   const candidates: unknown[] = [
     record.image_url,
@@ -170,7 +224,8 @@ function getRawProductImage(product: Product): string | null {
       }
     }
   }
-  return null;
+
+  return getMappedProductAsset(product.name, selectedVariety);
 }
 
 function resolveProductImageSrc(rawUrl?: string | null): string | null {
@@ -185,24 +240,23 @@ function resolveProductImageSrc(rawUrl?: string | null): string | null {
     return cleaned;
   }
   if (cleaned.startsWith("/")) {
-    return cleaned;
+    return encodeURI(cleaned);
   }
   if (cleaned.startsWith("public/")) {
-    return `/${cleaned.replace(/^public\//, "")}`;
+    return encodeURI(`/${cleaned.replace(/^public\//, "")}`);
   }
-  // If admin saved a Supabase Storage path like "products/beans.jpg" or "beans.jpg"
   const normalizedBucketPath = cleaned.replace(/^product-images\//, "");
   const { data } = supabase.storage
     .from("product-images")
     .getPublicUrl(normalizedBucketPath);
-  return data?.publicUrl || `/${cleaned}`;
+  return data?.publicUrl || encodeURI(`/${cleaned}`);
 }
 
 export default function CustomerStorefront() {
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
-  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -268,20 +322,6 @@ export default function CustomerStorefront() {
         const list = prodRes.data as Product[];
         setProducts(list);
         setBrokenImages({});
-
-        console.log(
-          "Loaded products image debug:",
-          list.map((item) => {
-            const raw = getRawProductImage(item);
-            return {
-              id: item.id,
-              name: item.name,
-              rawImage: raw,
-              resolvedImage: resolveProductImageSrc(raw),
-              keys: Object.keys(item),
-            };
-          })
-        );
 
         const defaultVars: Record<number, number> = {};
         const defaultVariety: Record<number, string> = {};
@@ -1041,9 +1081,14 @@ export default function CustomerStorefront() {
               const activeVarId = selectedVariants[product.id] ?? sortedVars[0]?.id;
               const activeVar =
                 sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
-              const rawImg = getRawProductImage(product);
+              const activeVariety =
+                selectedVarieties[product.id] ||
+                (product.varieties && product.varieties[0]) ||
+                null;
+              const rawImg = getRawProductImage(product, activeVariety);
               const resolvedImg = resolveProductImageSrc(rawImg);
-              const isBroken = Boolean(brokenImages[product.id]);
+              const brokenKey = `${product.id}|${resolvedImg || ""}`;
+              const isBroken = Boolean(brokenImages[brokenKey]);
               const imgToRender = resolvedImg && !isBroken ? resolvedImg : null;
 
               return (
@@ -1063,13 +1108,7 @@ export default function CustomerStorefront() {
                           alt={product.name}
                           onError={() => {
                             if (!isBroken) {
-                              console.warn(
-                                `Product image failed to load for "${product.name}" (id=${product.id}):`,
-                                rawImg,
-                                "-> resolved to:",
-                                imgToRender
-                              );
-                              setBrokenImages((prev) => ({ ...prev, [product.id]: true }));
+                              setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }));
                             }
                           }}
                           className="w-full h-full object-cover"
