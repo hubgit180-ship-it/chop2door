@@ -30,8 +30,9 @@ const supabase = createClient(
 );
 
 const WHATSAPP_NUMBER = "0506680765";
-const STORE_URL = "https://chop2door.markets";
+const CALL_NUMBER = "0596102287";
 const MOMO_NUMBER = "0530462111";
+const STORE_URL = "https://chop2door.markets";
 const MOMO_NAME = "Uzain Enterprise / Fazerat Khadijah Abubakar";
 const LOGO_SRC = "/chop2door-logo.jpg";
 const FLYER_SRC = LOGO_SRC;
@@ -50,8 +51,6 @@ type Product = {
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
-  image_url?: string | null;
-  variety_images?: Record<string, string> | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -243,8 +242,7 @@ export default function CustomerStorefront() {
       return (
         p.name.toLowerCase().includes(q) ||
         (p.category || "").toLowerCase().includes(q) ||
-        (p.notes || "").toLowerCase().includes(q) ||
-        (p.varieties || []).some((v) => v.toLowerCase().includes(q))
+        (p.notes || "").toLowerCase().includes(q)
       );
     });
   }, [products, selectedCategory, searchQuery]);
@@ -529,7 +527,7 @@ export default function CustomerStorefront() {
               </div>
               <h1 style="margin:6px 0 2px;font-size:22px;color:#064e3b;">CHOP2DOOR</h1>
               <p style="margin:0;font-size:11px;color:#57534e;">Fresh Market Foodstuffs &amp; Milling • Cape Coast, Ghana</p>
-              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM • WhatsApp: ${WHATSAPP_NUMBER} • Call: ${MOMO_NUMBER}</p>
+              <p style="margin:2px 0 0;font-size:11px;color:#57534e;">Daily Deliveries: 10:00 AM – 7:00 PM • WhatsApp: ${WHATSAPP_NUMBER} • Call: ${CALL_NUMBER} • MoMo: ${MOMO_NUMBER}</p>
             </div>
 
             <div style="background:#f5f5f4;border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:14px;line-height:1.6;">
@@ -574,7 +572,7 @@ export default function CustomerStorefront() {
 
             <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#78716c;">
               Thank you for shopping with CHOP2DOOR Cape Coast!<br/>
-              Call / MoMo: ${MOMO_NUMBER} (${MOMO_NAME}) • WhatsApp: ${WHATSAPP_NUMBER}
+              WhatsApp: ${WHATSAPP_NUMBER} • Call: ${CALL_NUMBER} • MoMo: ${MOMO_NUMBER} (${MOMO_NAME})
             </p>
           </div>
           <script>window.onload = function() { window.print(); }</script>
@@ -615,7 +613,8 @@ export default function CustomerStorefront() {
       "==========================================",
       "Deliveries Daily: 10:00 AM - 7:00 PM",
       `WhatsApp       : ${WHATSAPP_NUMBER}`,
-      `Call / MoMo    : ${MOMO_NUMBER} (${MOMO_NAME})`,
+      `Call Line      : ${CALL_NUMBER}`,
+      `MoMo Line      : ${MOMO_NUMBER} (${MOMO_NAME})`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -700,7 +699,7 @@ export default function CustomerStorefront() {
                 </span>
               </div>
               <p className="hidden sm:block text-[11px] text-emerald-200/90 font-medium">
-                Clean Market Foodstuffs &amp; Fresh Milling • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
+                Clean Market Foodstuffs &amp; Fresh Milling • WhatsApp: {WHATSAPP_NUMBER} • Call: {CALL_NUMBER} • MoMo: {MOMO_NUMBER}
               </p>
             </div>
           </div>
@@ -806,11 +805,11 @@ export default function CustomerStorefront() {
               </a>
 
               <a
-                href={`tel:${MOMO_NUMBER}`}
+                href={`tel:${CALL_NUMBER}`}
                 className="sm:hidden inline-flex items-center justify-center gap-2 bg-white/10 border border-white/20 text-white font-bold text-xs px-4 py-2.5 rounded-xl"
               >
                 <Phone className="w-3.5 h-3.5 text-amber-300" />
-                <span>Call: {MOMO_NUMBER} • WhatsApp: {WHATSAPP_NUMBER}</span>
+                <span>Call: {CALL_NUMBER} • WhatsApp: {WHATSAPP_NUMBER}</span>
               </a>
             </div>
 
@@ -956,17 +955,6 @@ export default function CustomerStorefront() {
               const activeVar =
                 sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
 
-              const activeVariety =
-                selectedVarieties[product.id] ||
-                (product.varieties && product.varieties.length > 0
-                  ? product.varieties[0]
-                  : "");
-
-              const displayedImageUrl =
-                (activeVariety && product.variety_images?.[activeVariety]) ||
-                product.image_url ||
-                null;
-
               return (
                 <div
                   key={product.id}
@@ -977,26 +965,6 @@ export default function CustomerStorefront() {
                   }`}
                 >
                   <div className="space-y-3.5">
-                    {displayedImageUrl && (
-                      <div className="relative w-full h-40 sm:h-44 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/70">
-                        <img
-                          src={displayedImageUrl}
-                          alt={
-                            activeVariety
-                              ? `${product.name} - ${activeVariety}`
-                              : product.name
-                          }
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-opacity duration-200"
-                        />
-                        {activeVariety && product.variety_images?.[activeVariety] && (
-                          <span className="absolute bottom-2 left-2 bg-emerald-950/85 backdrop-blur-xs text-amber-300 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs">
-                            {activeVariety}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
                         {product.category && (
@@ -1031,7 +999,8 @@ export default function CustomerStorefront() {
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {product.varieties.map((v) => {
-                            const selected = activeVariety === v;
+                            const selected =
+                              (selectedVarieties[product.id] || product.varieties![0]) === v;
                             return (
                               <button
                                 key={v}
@@ -1304,7 +1273,7 @@ export default function CustomerStorefront() {
                 </span>
               </div>
               <p className="text-emerald-300/80">
-                10:00 AM – 7:00 PM Daily • WhatsApp: {WHATSAPP_NUMBER} • Call: {MOMO_NUMBER}
+                10:00 AM – 7:00 PM Daily • WhatsApp: {WHATSAPP_NUMBER} • Call: {CALL_NUMBER} • MoMo: {MOMO_NUMBER}
               </p>
             </div>
           </div>
@@ -1803,7 +1772,8 @@ export default function CustomerStorefront() {
         onClose={() => setFlyerModalOpen(false)}
         flyerImagePath={FLYER_SRC}
         whatsappNumber={WHATSAPP_NUMBER}
-        callNumber={MOMO_NUMBER}
+        callNumber={CALL_NUMBER}
+        momoNumber={MOMO_NUMBER}
         storeUrl={STORE_URL}
       />
     </div>
