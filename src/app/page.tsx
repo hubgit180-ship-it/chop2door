@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import {
   ShoppingBag,
@@ -21,7 +21,6 @@ import {
   Receipt,
   Share2,
   Phone,
-  Eye,
 } from "lucide-react";
 import FlyerShareModal from "@/components/FlyerShareModal";
 
@@ -131,15 +130,6 @@ type TrackedOrder = {
   payment_confirmed: boolean;
   created_at: string;
   items_summary: OrderSummaryLine[] | null;
-};
-
-type PreviewModalData = {
-  product: Product;
-  imageUrl: string;
-  variety: string | null;
-  prepService: string | null;
-  unitLabel: string | null;
-  priceGhc: number | null;
 };
 
 const CAPE_COAST_ZONES = [
@@ -279,8 +269,10 @@ export default function CustomerStorefront() {
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number>>({});
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
+  const [highlightedProductId, setHighlightedProductId] = useState<number | null>(null);
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
-  const [previewData, setPreviewData] = useState<PreviewModalData | null>(null);
+
+  const imageAreaRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const [flyerModalOpen, setFlyerModalOpen] = useState(false);
 
@@ -390,35 +382,18 @@ export default function CustomerStorefront() {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  const handleOpenPreview = (
-    product: Product,
-    imageUrl: string,
-    varietyOverride?: string | null
-  ) => {
-    const sortedVars = [...(product.product_variants || [])].sort(
-      (a, b) => Number(a.price_ghc) - Number(b.price_ghc)
-    );
-    const activeVarId = selectedVariants[product.id] ?? sortedVars[0]?.id;
-    const activeVar = sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
-    const activeVariety =
-      varietyOverride !== undefined
-        ? varietyOverride
-        : selectedVarieties[product.id] ||
-          (product.varieties && product.varieties[0]) ||
-          null;
-    const activePrep =
-      selectedPreps[product.id] ||
-      (product.prep_services && product.prep_services[0]) ||
-      null;
-
-    setPreviewData({
-      product,
-      imageUrl,
-      variety: activeVariety,
-      prepService: activePrep,
-      unitLabel: activeVar ? activeVar.unit_label : null,
-      priceGhc: activeVar ? Number(activeVar.price_ghc) : null,
-    });
+  const focusProductPictureArea = (productId: number, variety?: string) => {
+    if (variety !== undefined) {
+      setSelectedVarieties((prev) => ({ ...prev, [productId]: variety }));
+    }
+    setHighlightedProductId(productId);
+    const el = imageAreaRefs.current[productId];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    setTimeout(() => {
+      setHighlightedProductId((prev) => (prev === productId ? null : prev));
+    }, 900);
   };
 
   const handleAddToCart = (product: Product) => {
@@ -1076,7 +1051,7 @@ export default function CustomerStorefront() {
                 Cape Coast Market Foodstuffs
               </h2>
               <p className="text-[11px] sm:text-xs text-stone-500">
-                Select variety, prep/milling, and measurement size • Tap any photo to enlarge
+                Select variety, prep/milling, and measurement size
               </p>
             </div>
 
@@ -1137,24 +1112,31 @@ export default function CustomerStorefront() {
               const brokenKey = `${product.id}|${resolvedImg || ""}`;
               const isBroken = Boolean(brokenImages[brokenKey]);
               const imgToRender = resolvedImg && !isBroken ? resolvedImg : null;
+              const isHighlighted = highlightedProductId === product.id;
 
               return (
                 <div
                   key={product.id}
-                  className={`bg-white border rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 shadow-xs transition ${
-                    product.in_stock
+                  onClick={() => focusProductPictureArea(product.id)}
+                  className={`bg-white border rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 shadow-xs cursor-pointer transition ${
+                    isHighlighted
+                      ? "border-amber-400 ring-2 ring-amber-300/70"
+                      : product.in_stock
                       ? "border-stone-200 hover:border-emerald-300"
                       : "border-stone-200 opacity-70"
                   }`}
                 >
                   <div className="space-y-3.5">
                     {imgToRender && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleOpenPreview(product, imgToRender, activeVariety)
-                        }
-                        className="group relative w-full h-40 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80 block text-left focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      <div
+                        ref={(node) => {
+                          imageAreaRefs.current[product.id] = node;
+                        }}
+                        className={`w-full h-44 rounded-xl overflow-hidden bg-stone-100 border transition ${
+                          isHighlighted
+                            ? "border-amber-400 ring-2 ring-amber-300"
+                            : "border-stone-200/80"
+                        }`}
                       >
                         <img
                           src={imgToRender}
@@ -1168,13 +1150,9 @@ export default function CustomerStorefront() {
                               setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }));
                             }
                           }}
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                          className="w-full h-full object-cover"
                         />
-                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 bg-emerald-950/85 text-amber-300 text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow">
-                          <Eye className="w-3 h-3" />
-                          <span>Tap to View</span>
-                        </span>
-                      </button>
+                      </div>
                     )}
 
                     <div className="flex items-start justify-between gap-2">
@@ -1189,30 +1167,15 @@ export default function CustomerStorefront() {
                         </h3>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {imgToRender && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleOpenPreview(product, imgToRender, activeVariety)
-                            }
-                            className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-800 text-[10px] font-extrabold px-2 py-1 rounded-full transition"
-                            title="View full item picture"
-                          >
-                            <Eye className="w-3 h-3 text-emerald-800" />
-                            <span>Photo</span>
-                          </button>
-                        )}
-                        <span
-                          className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
-                            product.in_stock
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-red-100 text-red-700"
-                          }`}
-                        >
-                          {product.in_stock ? "In Stock" : "Out"}
-                        </span>
-                      </div>
+                      <span
+                        className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full shrink-0 ${
+                          product.in_stock
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-700"
+                        }`}
+                      >
+                        {product.in_stock ? "In Stock" : "Out"}
+                      </span>
                     </div>
 
                     {product.notes && (
@@ -1220,7 +1183,10 @@ export default function CustomerStorefront() {
                     )}
 
                     {product.varieties && product.varieties.length > 0 && (
-                      <div className="space-y-1.5">
+                      <div
+                        className="space-y-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <label className="block text-[11px] font-bold text-stone-600">
                           Variety:
                         </label>
@@ -1228,19 +1194,11 @@ export default function CustomerStorefront() {
                           {product.varieties.map((v) => {
                             const selected =
                               (selectedVarieties[product.id] || product.varieties![0]) === v;
-                            const varietyImg = resolveProductImageSrc(
-                              getRawProductImage(product, v)
-                            );
                             return (
                               <button
                                 key={v}
                                 type="button"
-                                onClick={() => {
-                                  setSelectedVarieties((prev) => ({ ...prev, [product.id]: v }));
-                                  if (varietyImg) {
-                                    handleOpenPreview(product, varietyImg, v);
-                                  }
-                                }}
+                                onClick={() => focusProductPictureArea(product.id, v)}
                                 className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition ${
                                   selected
                                     ? "bg-emerald-900 border-emerald-900 text-white"
@@ -1256,7 +1214,10 @@ export default function CustomerStorefront() {
                     )}
 
                     {product.prep_services && product.prep_services.length > 0 && (
-                      <div className="space-y-1.5">
+                      <div
+                        className="space-y-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <label className="block text-[11px] font-bold text-stone-600">
                           Prep / Milling Option:
                         </label>
@@ -1280,7 +1241,10 @@ export default function CustomerStorefront() {
                     )}
 
                     {sortedVars.length > 0 && (
-                      <div className="space-y-1.5">
+                      <div
+                        className="space-y-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <label className="block text-[11px] font-bold text-stone-600">
                           Measurement Size:
                         </label>
@@ -1315,7 +1279,10 @@ export default function CustomerStorefront() {
                     )}
                   </div>
 
-                  <div className="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-3">
+                  <div
+                    className="pt-3.5 border-t border-stone-100 flex items-center justify-between gap-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <div>
                       <span className="text-[10px] font-bold text-stone-400 uppercase block">
                         Price
@@ -1484,91 +1451,6 @@ export default function CustomerStorefront() {
           </form>
         </section>
       </main>
-
-      {/* Item Picture Preview Modal */}
-      {previewData && (
-        <div
-          onClick={() => setPreviewData(null)}
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3.5 sm:p-5"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
-          >
-            <div className="px-4 py-3 bg-emerald-950 text-white flex items-center justify-between gap-2 shrink-0">
-              <div className="min-w-0">
-                <h3 className="font-black text-sm sm:text-base truncate">
-                  {previewData.product.name}
-                  {previewData.variety ? ` — ${previewData.variety}` : ""}
-                </h3>
-                {previewData.product.category && (
-                  <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
-                    {previewData.product.category}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewData(null)}
-                className="p-1.5 rounded-lg hover:bg-emerald-800 shrink-0"
-                aria-label="Close picture preview"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-4 overflow-y-auto">
-              <div className="w-full max-h-80 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 flex items-center justify-center">
-                <img
-                  src={previewData.imageUrl}
-                  alt={
-                    previewData.variety
-                      ? `${previewData.product.name} - ${previewData.variety}`
-                      : previewData.product.name
-                  }
-                  className="w-full max-h-80 object-contain"
-                />
-              </div>
-
-              {previewData.product.notes && (
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  {previewData.product.notes}
-                </p>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 text-xs">
-                <div className="space-y-0.5">
-                  {(previewData.unitLabel || previewData.prepService) && (
-                    <p className="text-stone-500">
-                      {[previewData.unitLabel, previewData.prepService]
-                        .filter(Boolean)
-                        .join(" • ")}
-                    </p>
-                  )}
-                  <p className="text-base font-black text-emerald-950">
-                    {previewData.priceGhc !== null
-                      ? `GH₵ ${previewData.priceGhc.toFixed(2)}`
-                      : "Price on selection"}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!previewData.product.in_stock}
-                  onClick={() => {
-                    handleAddToCart(previewData.product);
-                    setPreviewData(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 disabled:bg-stone-300 text-amber-300 disabled:text-stone-600 font-extrabold text-xs px-4 py-3 rounded-xl transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add to Basket</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Footer */}
       <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-10">
