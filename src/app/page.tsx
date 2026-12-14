@@ -79,6 +79,9 @@ type Product = {
   thumbnail?: string | null;
   media_url?: string | null;
   images?: unknown;
+  variety_images?: unknown;
+  variety_photos?: unknown;
+  varietyPhotos?: unknown;
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
@@ -166,6 +169,66 @@ function normalizeKey(value?: string | null): string {
     .trim();
 }
 
+function extractUrlFromValue(val: unknown): string | null {
+  if (typeof val === "string" && val.trim().length > 0) {
+    return val.trim();
+  }
+  if (val && typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    const nested =
+      obj.url ?? obj.image_url ?? obj.imageUrl ?? obj.photo_url ?? obj.path ?? obj.publicUrl;
+    if (typeof nested === "string" && nested.trim().length > 0) {
+      return nested.trim();
+    }
+  }
+  return null;
+}
+
+function getAdminVarietyPhoto(
+  product: Product,
+  selectedVariety?: string | null
+): string | null {
+  const targetKey = normalizeKey(selectedVariety);
+  if (!targetKey) return null;
+
+  const record = product as Record<string, unknown>;
+  const varietyContainers: unknown[] = [
+    record.variety_images,
+    record.variety_photos,
+    record.varietyPhotos,
+    record.varietyImages,
+  ];
+
+  for (const container of varietyContainers) {
+    if (!container) continue;
+
+    if (Array.isArray(container)) {
+      for (const entry of container) {
+        if (!entry || typeof entry !== "object") continue;
+        const obj = entry as Record<string, unknown>;
+        const label = normalizeKey(
+          String(obj.variety ?? obj.variety_name ?? obj.name ?? obj.label ?? "")
+        );
+        if (label && (label === targetKey || label.includes(targetKey) || targetKey.includes(label))) {
+          const found = extractUrlFromValue(obj);
+          if (found) return found;
+        }
+      }
+    } else if (typeof container === "object") {
+      const mapObj = container as Record<string, unknown>;
+      for (const [rawKey, rawVal] of Object.entries(mapObj)) {
+        const key = normalizeKey(rawKey);
+        if (key && (key === targetKey || key.includes(targetKey) || targetKey.includes(key))) {
+          const found = extractUrlFromValue(rawVal);
+          if (found) return found;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 function getMappedProductAsset(
   productName?: string | null,
   selectedVariety?: string | null
@@ -193,6 +256,11 @@ function getRawProductImage(
   product: Product,
   selectedVariety?: string | null
 ): string | null {
+  const varietyPhoto = getAdminVarietyPhoto(product, selectedVariety);
+  if (varietyPhoto) {
+    return varietyPhoto;
+  }
+
   const mapped = getMappedProductAsset(product.name, selectedVariety);
   if (mapped) {
     return mapped;
@@ -213,20 +281,14 @@ function getRawProductImage(
   ];
 
   for (const val of candidates) {
-    if (typeof val === "string" && val.trim().length > 0) {
-      return val.trim();
+    const direct = extractUrlFromValue(val);
+    if (direct) {
+      return direct;
     }
     if (Array.isArray(val) && val.length > 0) {
-      const first = val[0];
-      if (typeof first === "string" && first.trim().length > 0) {
-        return first.trim();
-      }
-      if (first && typeof first === "object") {
-        const obj = first as Record<string, unknown>;
-        const nested = obj.url ?? obj.image_url ?? obj.path ?? obj.publicUrl;
-        if (typeof nested === "string" && nested.trim().length > 0) {
-          return nested.trim();
-        }
+      const first = extractUrlFromValue(val[0]);
+      if (first) {
+        return first;
       }
     }
   }
