@@ -233,6 +233,14 @@ function getRawProductImage(
   return null;
 }
 
+function safeEncodePath(path: string): string {
+  try {
+    return encodeURI(decodeURI(path));
+  } catch {
+    return encodeURI(path);
+  }
+}
+
 function resolveProductImageSrc(rawUrl?: string | null): string | null {
   if (!rawUrl) return null;
   const cleaned = rawUrl.trim().replace(/\\/g, "/");
@@ -245,16 +253,16 @@ function resolveProductImageSrc(rawUrl?: string | null): string | null {
     return cleaned;
   }
   if (cleaned.startsWith("/")) {
-    return encodeURI(cleaned);
+    return safeEncodePath(cleaned);
   }
   if (cleaned.startsWith("public/")) {
-    return encodeURI(`/${cleaned.replace(/^public\//, "")}`);
+    return safeEncodePath(`/${cleaned.replace(/^public\//, "")}`);
   }
   const normalizedBucketPath = cleaned.replace(/^product-images\//, "");
   const { data } = supabase.storage
     .from("product-images")
     .getPublicUrl(normalizedBucketPath);
-  return data?.publicUrl || encodeURI(`/${cleaned}`);
+  return data?.publicUrl || safeEncodePath(`/products/${cleaned.replace(/^products\//, "")}`);
 }
 
 export default function CustomerStorefront() {
@@ -269,7 +277,7 @@ export default function CustomerStorefront() {
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number>>({});
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
-  const [highlightedProductId, setHighlightedProductId] = useState<number | null>(null);
+  const [activePictureProductId, setActivePictureProductId] = useState<number | null>(null);
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
 
   const imageAreaRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -382,18 +390,15 @@ export default function CustomerStorefront() {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  const focusProductPictureArea = (productId: number, variety?: string) => {
+  const showInPictureArea = (productId: number, variety?: string) => {
     if (variety !== undefined) {
       setSelectedVarieties((prev) => ({ ...prev, [productId]: variety }));
     }
-    setHighlightedProductId(productId);
+    setActivePictureProductId(productId);
     const el = imageAreaRefs.current[productId];
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
-    setTimeout(() => {
-      setHighlightedProductId((prev) => (prev === productId ? null : prev));
-    }, 900);
   };
 
   const handleAddToCart = (product: Product) => {
@@ -1112,16 +1117,14 @@ export default function CustomerStorefront() {
               const brokenKey = `${product.id}|${resolvedImg || ""}`;
               const isBroken = Boolean(brokenImages[brokenKey]);
               const imgToRender = resolvedImg && !isBroken ? resolvedImg : null;
-              const isHighlighted = highlightedProductId === product.id;
+              const isPictureShown = activePictureProductId === product.id;
 
               return (
                 <div
                   key={product.id}
-                  onClick={() => focusProductPictureArea(product.id)}
+                  onClick={() => showInPictureArea(product.id)}
                   className={`bg-white border rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 shadow-xs cursor-pointer transition ${
-                    isHighlighted
-                      ? "border-amber-400 ring-2 ring-amber-300/70"
-                      : product.in_stock
+                    product.in_stock
                       ? "border-stone-200 hover:border-emerald-300"
                       : "border-stone-200 opacity-70"
                   }`}
@@ -1132,13 +1135,10 @@ export default function CustomerStorefront() {
                         ref={(node) => {
                           imageAreaRefs.current[product.id] = node;
                         }}
-                        className={`w-full h-44 rounded-xl overflow-hidden bg-stone-100 border transition ${
-                          isHighlighted
-                            ? "border-amber-400 ring-2 ring-amber-300"
-                            : "border-stone-200/80"
-                        }`}
+                        className="w-full h-44 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80"
                       >
                         <img
+                          key={`${product.id}-${imgToRender}-${isPictureShown ? "active" : "idle"}`}
                           src={imgToRender}
                           alt={
                             activeVariety
@@ -1198,7 +1198,7 @@ export default function CustomerStorefront() {
                               <button
                                 key={v}
                                 type="button"
-                                onClick={() => focusProductPictureArea(product.id, v)}
+                                onClick={() => showInPictureArea(product.id, v)}
                                 className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition ${
                                   selected
                                     ? "bg-emerald-900 border-emerald-900 text-white"
