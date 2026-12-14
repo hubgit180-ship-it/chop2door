@@ -49,6 +49,9 @@ type Product = {
   name: string;
   category?: string | null;
   image_url?: string | null;
+  image?: string | null;
+  photo_url?: string | null;
+  imageUrl?: string | null;
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
@@ -126,6 +129,21 @@ function toGhanaIntlPhone(raw: string) {
   if (digits.startsWith("0")) return `233${digits.slice(1)}`;
   if (digits.startsWith("233")) return digits;
   return `233${digits}`;
+}
+
+function getRawProductImage(product: Product): string | null {
+  const candidates = [
+    product.image_url,
+    product.image,
+    product.photo_url,
+    product.imageUrl,
+  ];
+  for (const val of candidates) {
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
 }
 
 function resolveProductImageSrc(rawUrl?: string | null): string | null {
@@ -972,9 +990,10 @@ export default function CustomerStorefront() {
               const activeVarId = selectedVariants[product.id] ?? sortedVars[0]?.id;
               const activeVar =
                 sortedVars.find((v) => v.id === activeVarId) || sortedVars[0];
-              const resolvedImg = resolveProductImageSrc(product.image_url);
-              const imgToRender =
-                resolvedImg && !brokenImages[product.id] ? resolvedImg : LOGO_SRC;
+              const rawImg = getRawProductImage(product);
+              const resolvedImg = resolveProductImageSrc(rawImg);
+              const isBroken = Boolean(brokenImages[product.id]);
+              const imgToRender = resolvedImg && !isBroken ? resolvedImg : LOGO_SRC;
 
               return (
                 <div
@@ -990,9 +1009,15 @@ export default function CustomerStorefront() {
                       <img
                         src={imgToRender}
                         alt={product.name}
-                        onError={() =>
-                          setBrokenImages((prev) => ({ ...prev, [product.id]: true }))
-                        }
+                        onError={() => {
+                          if (!isBroken) {
+                            console.warn(
+                              `Product image failed to load for "${product.name}" (id=${product.id}):`,
+                              rawImg
+                            );
+                            setBrokenImages((prev) => ({ ...prev, [product.id]: true }));
+                          }
+                        }}
                         className="w-full h-full object-cover"
                       />
                     </div>
