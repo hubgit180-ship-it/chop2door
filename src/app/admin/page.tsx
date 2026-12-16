@@ -91,6 +91,7 @@ type Product = {
   notes?: string | null;
   image_url?: string | null;
   variety_images?: Record<string, string> | null;
+  variety_prices?: Record<string, number> | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -270,6 +271,7 @@ export default function AdminDashboard() {
   const [includeUnverifiedInList, setIncludeUnverifiedInList] = useState(true);
 
   const [variantPriceEdits, setVariantPriceEdits] = useState<Record<number, string>>({});
+  const [varietyPriceEdits, setVarietyPriceEdits] = useState<Record<string, string>>({});
   const [savingProductId, setSavingProductId] = useState<number | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<number | null>(null);
   const [uploadingImageProductId, setUploadingImageProductId] = useState<number | null>(null);
@@ -364,12 +366,21 @@ export default function AdminDashboard() {
       setProducts(prods);
 
       const priceMap: Record<number, string> = {};
+      const varPriceMap: Record<string, string> = {};
       prods.forEach((p) => {
         (p.product_variants || []).forEach((v) => {
           priceMap[v.id] = String(v.price_ghc);
         });
+        (p.varieties || []).forEach((variety) => {
+          const existingVarPrice = p.variety_prices?.[variety];
+          varPriceMap[`${p.id}:${variety}`] =
+            existingVarPrice !== undefined && existingVarPrice !== null
+              ? String(existingVarPrice)
+              : "";
+        });
       });
       setVariantPriceEdits(priceMap);
+      setVarietyPriceEdits(varPriceMap);
     }
 
     if (!reviewsRes.error && reviewsRes.data) {
@@ -806,6 +817,37 @@ export default function AdminDashboard() {
         .update({ price_ghc: numericPrice })
         .eq("id", v.id);
     }
+
+    if (product.varieties && product.varieties.length > 0) {
+      const updatedVarietyPrices: Record<string, number> = {
+        ...(product.variety_prices || {}),
+      };
+      for (const variety of product.varieties) {
+        const rawVarVal = varietyPriceEdits[`${product.id}:${variety}`];
+        if (rawVarVal === undefined) continue;
+        const trimmed = rawVarVal.trim();
+        if (!trimmed) {
+          delete updatedVarietyPrices[variety];
+        } else {
+          const numericVarPrice = Number(trimmed);
+          if (!Number.isNaN(numericVarPrice) && numericVarPrice >= 0) {
+            updatedVarietyPrices[variety] = numericVarPrice;
+          }
+        }
+      }
+
+      const { error: varPriceErr } = await supabase
+        .from("products")
+        .update({ variety_prices: updatedVarietyPrices })
+        .eq("id", product.id);
+
+      if (varPriceErr) {
+        setSavingProductId(null);
+        setAdminNotice({ type: "error", text: varPriceErr.message });
+        return;
+      }
+    }
+
     setSavingProductId(null);
     await loadAllData(true);
     setAdminNotice({ type: "success", text: `Updated prices for ${product.name}.` });
@@ -903,6 +945,7 @@ export default function AdminDashboard() {
         notes: newProdNotes.trim() || null,
         image_url: uploadedImageUrl,
         variety_images: {},
+        variety_prices: {},
         in_stock: true,
       })
       .select()
@@ -1978,7 +2021,7 @@ export default function AdminDashboard() {
                           <p className="text-xs text-stone-500">
                             {[item.variety, item.prepService].filter(Boolean).join(" • ") ||
                               "Standard prep"}{" "}
-                            • Orders: {item.orderCodes.join(", ")}
+- Orders: {item.orderCodes.join(", ")}
                           </p>
                         </div>
                       </div>
@@ -2241,15 +2284,15 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Per-Variety Photos */}
+                    {/* Per-Variety Photos & Individual Variety Prices */}
                     {product.varieties && product.varieties.length > 0 && (
                       <div className="pt-2.5 border-t border-stone-100 space-y-2 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-extrabold text-stone-700">
-                            Variety Photos (auto-swaps on customer selection)
+                            Variety Photos &amp; Prices (auto-swaps on customer selection)
                           </span>
                           <span className="text-[10px] text-stone-400">
-                            {Object.keys(product.variety_images || {}).length}/{product.varieties.length} set
+                            {Object.keys(product.variety_images || {}).length}/{product.varieties.length} pics
                           </span>
                         </div>
 
@@ -2258,64 +2301,94 @@ export default function AdminDashboard() {
                             const varUrl = product.variety_images?.[variety];
                             const busyKey = `${product.id}:${variety}`;
                             const isVarBusy = uploadingVarietyKey === busyKey;
+                            const varPriceVal =
+                              varietyPriceEdits[busyKey] ??
+                              (product.variety_prices?.[variety] !== undefined &&
+                              product.variety_prices?.[variety] !== null
+                                ? String(product.variety_prices[variety])
+                                : "");
 
                             return (
                               <div
                                 key={variety}
-                                className="flex items-center justify-between gap-2 bg-stone-50 border border-stone-200/80 rounded-xl p-2"
+                                className="flex flex-col justify-between gap-2 bg-stone-50 border border-stone-200/80 rounded-xl p-2"
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  {varUrl ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setPreviewImageUrl(varUrl)}
-                                      className="w-9 h-9 rounded-lg overflow-hidden border border-stone-200 shrink-0"
-                                      title={`Preview ${variety}`}
-                                    >
-                                      <img
-                                        src={varUrl}
-                                        alt={variety}
-                                        className="w-full h-full object-cover"
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {varUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setPreviewImageUrl(varUrl)}
+                                        className="w-9 h-9 rounded-lg overflow-hidden border border-stone-200 shrink-0"
+                                        title={`Preview ${variety}`}
+                                      >
+                                        <img
+                                          src={varUrl}
+                                          alt={variety}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </button>
+                                    ) : (
+                                      <div className="w-9 h-9 rounded-lg bg-white border border-dashed border-stone-300 flex items-center justify-center text-[9px] font-bold text-stone-400 shrink-0">
+                                        No Pic
+                                      </div>
+                                    )}
+                                    <span className="font-bold text-stone-800 truncate">
+                                      {variety}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
+                                    <label className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:underline cursor-pointer">
+                                      <Camera className="w-3 h-3" />
+                                      <span>
+                                        {isVarBusy ? "..." : varUrl ? "Change" : "Upload"}
+                                      </span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        disabled={isVarBusy}
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          if (f) handleUploadVarietyPhoto(product, variety, f);
+                                          e.target.value = "";
+                                        }}
+                                        className="hidden"
                                       />
-                                    </button>
-                                  ) : (
-                                    <div className="w-9 h-9 rounded-lg bg-white border border-dashed border-stone-300 flex items-center justify-center text-[9px] font-bold text-stone-400 shrink-0">
-                                      No Pic
-                                    </div>
-                                  )}
-                                  <span className="font-bold text-stone-800 truncate">
-                                    {variety}
-                                  </span>
+                                    </label>
+
+                                    {varUrl && !isVarBusy && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveVarietyPhoto(product, variety)}
+                                        className="font-bold text-red-600 hover:underline"
+                                      >
+                                        Del
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
-                                  <label className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:underline cursor-pointer">
-                                    <Camera className="w-3 h-3" />
-                                    <span>
-                                      {isVarBusy ? "..." : varUrl ? "Change" : "Upload"}
-                                    </span>
+                                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-stone-200/70">
+                                  <span className="text-[10px] font-bold text-stone-500">
+                                    Variety Price:
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[11px] text-stone-400">GH₵</span>
                                     <input
-                                      type="file"
-                                      accept="image/*"
-                                      disabled={isVarBusy}
-                                      onChange={(e) => {
-                                        const f = e.target.files?.[0];
-                                        if (f) handleUploadVarietyPhoto(product, variety, f);
-                                        e.target.value = "";
-                                      }}
-                                      className="hidden"
+                                      type="number"
+                                      step="0.01"
+                                      placeholder="Default"
+                                      value={varPriceVal}
+                                      onChange={(e) =>
+                                        setVarietyPriceEdits((prev) => ({
+                                          ...prev,
+                                          [busyKey]: e.target.value,
+                                        }))
+                                      }
+                                      className="w-20 bg-white border border-stone-300 rounded-lg px-2 py-0.5 text-right text-xs font-extrabold"
                                     />
-                                  </label>
-
-                                  {varUrl && !isVarBusy && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveVarietyPhoto(product, variety)}
-                                      className="font-bold text-red-600 hover:underline"
-                                    >
-                                      Del
-                                    </button>
-                                  )}
+                                  </div>
                                 </div>
                               </div>
                             );
@@ -2747,7 +2820,7 @@ export default function AdminDashboard() {
                 CHOP<span className="text-amber-400">2</span>DOOR
               </span>{" "}
               <span className="text-emerald-300/80">
-                • Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
+- Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
               </span>
             </div>
           </div>
