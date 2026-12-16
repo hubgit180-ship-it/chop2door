@@ -168,6 +168,10 @@ function normalizeKey(value?: string | null): string {
     .trim();
 }
 
+function cleanLabel(value?: string | null): string {
+  return (value || "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 function extractUrlFromValue(val: unknown): string | null {
   if (typeof val === "string" && val.trim().length > 0) {
     return val.trim();
@@ -183,12 +187,32 @@ function extractUrlFromValue(val: unknown): string | null {
   return null;
 }
 
+function parseJsonIfString(val: unknown): unknown {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (
+      (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]"))
+    ) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return val;
+      }
+    }
+  }
+  return val;
+}
+
 function getAdminVarietyPhoto(
   product: Product,
   selectedVariety?: string | null
 ): string | null {
+  if (!selectedVariety) return null;
+  const rawExact = selectedVariety.trim();
+  const exactClean = cleanLabel(selectedVariety);
   const targetKey = normalizeKey(selectedVariety);
-  if (!targetKey) return null;
+  if (!exactClean && !targetKey) return null;
 
   const record = product as Record<string, unknown>;
   const varietyContainers: unknown[] = [
@@ -198,23 +222,43 @@ function getAdminVarietyPhoto(
     record.varietyImages,
   ];
 
-  for (const container of varietyContainers) {
+  for (const rawContainer of varietyContainers) {
+    const container = parseJsonIfString(rawContainer);
     if (!container) continue;
 
     if (Array.isArray(container)) {
       for (const entry of container) {
         if (!entry || typeof entry !== "object") continue;
         const obj = entry as Record<string, unknown>;
-        const label = normalizeKey(
-          String(obj.variety ?? obj.variety_name ?? obj.name ?? obj.label ?? "")
-        );
-        if (label && (label === targetKey || label.includes(targetKey) || targetKey.includes(label))) {
+        const rawLabel = String(obj.variety ?? obj.variety_name ?? obj.name ?? obj.label ?? "");
+        const labelClean = cleanLabel(rawLabel);
+        const label = normalizeKey(rawLabel);
+        if (
+          (labelClean && labelClean === exactClean) ||
+          (label && (label === targetKey || label.includes(targetKey) || targetKey.includes(label)))
+        ) {
           const found = extractUrlFromValue(obj);
           if (found) return found;
         }
       }
     } else if (typeof container === "object") {
       const mapObj = container as Record<string, unknown>;
+
+      // 1. Direct exact key match first
+      if (rawExact in mapObj) {
+        const direct = extractUrlFromValue(mapObj[rawExact]);
+        if (direct) return direct;
+      }
+
+      // 2. Case-insensitive trimmed match
+      for (const [rawKey, rawVal] of Object.entries(mapObj)) {
+        if (cleanLabel(rawKey) === exactClean) {
+          const found = extractUrlFromValue(rawVal);
+          if (found) return found;
+        }
+      }
+
+      // 3. Normalized partial match fallback
       for (const [rawKey, rawVal] of Object.entries(mapObj)) {
         const key = normalizeKey(rawKey);
         if (key && (key === targetKey || key.includes(targetKey) || targetKey.includes(key))) {
@@ -260,11 +304,6 @@ function getRawProductImage(
     return varietyPhoto;
   }
 
-  const mapped = getMappedProductAsset(product.name, selectedVariety);
-  if (mapped) {
-    return mapped;
-  }
-
   const record = product as Record<string, unknown>;
   const candidates: unknown[] = [
     record.image_url,
@@ -290,6 +329,11 @@ function getRawProductImage(
         return first;
       }
     }
+  }
+
+  const mapped = getMappedProductAsset(product.name, selectedVariety);
+  if (mapped) {
+    return mapped;
   }
 
   return null;
