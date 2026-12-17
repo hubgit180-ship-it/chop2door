@@ -91,7 +91,7 @@ type Product = {
   notes?: string | null;
   image_url?: string | null;
   variety_images?: Record<string, string> | null;
-  variety_prices?: Record<string, number> | null;
+  variety_prices?: Record<string, number> | string | null;
   in_stock: boolean;
   product_variants: Variant[];
 };
@@ -160,6 +160,29 @@ function normalizeLocalPhone(raw: string) {
   if (digits.startsWith("233") && digits.length === 12) return `0${digits.slice(3)}`;
   if (digits.length === 9) return `0${digits}`;
   return digits;
+}
+
+function parseVarietyPricesMap(raw: unknown): Record<string, number> {
+  if (!raw) return {};
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+
+  const result: Record<string, number> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (v === null || v === undefined || v === "") continue;
+    const num = Number(v);
+    if (!Number.isNaN(num) && num >= 0) {
+      result[k] = num;
+    }
+  }
+  return result;
 }
 
 async function compressMarketPhoto(file: File): Promise<Blob> {
@@ -371,8 +394,9 @@ export default function AdminDashboard() {
         (p.product_variants || []).forEach((v) => {
           priceMap[v.id] = String(v.price_ghc);
         });
+        const parsedPrices = parseVarietyPricesMap(p.variety_prices);
         (p.varieties || []).forEach((variety) => {
-          const existingVarPrice = p.variety_prices?.[variety];
+          const existingVarPrice = parsedPrices[variety];
           varPriceMap[`${p.id}:${variety}`] =
             existingVarPrice !== undefined && existingVarPrice !== null
               ? String(existingVarPrice)
@@ -818,37 +842,35 @@ export default function AdminDashboard() {
         .eq("id", v.id);
     }
 
-    if (product.varieties && product.varieties.length > 0) {
-      const updatedVarietyPrices: Record<string, number> = {
-        ...(product.variety_prices || {}),
-      };
-      for (const variety of product.varieties) {
-        const rawVarVal = varietyPriceEdits[`${product.id}:${variety}`];
-        if (rawVarVal === undefined) continue;
-        const trimmed = rawVarVal.trim();
-        if (!trimmed) {
-          delete updatedVarietyPrices[variety];
-        } else {
-          const numericVarPrice = Number(trimmed);
-          if (!Number.isNaN(numericVarPrice) && numericVarPrice >= 0) {
-            updatedVarietyPrices[variety] = numericVarPrice;
-          }
+    const updatedVarietyPrices: Record<string, number> = {
+      ...parseVarietyPricesMap(product.variety_prices),
+    };
+
+    for (const variety of product.varieties || []) {
+      const rawVarVal = varietyPriceEdits[`${product.id}:${variety}`];
+      if (rawVarVal === undefined) continue;
+      const trimmed = rawVarVal.trim();
+      if (!trimmed) {
+        delete updatedVarietyPrices[variety];
+      } else {
+        const numericVarPrice = Number(trimmed);
+        if (!Number.isNaN(numericVarPrice) && numericVarPrice >= 0) {
+          updatedVarietyPrices[variety] = numericVarPrice;
         }
-      }
-
-      const { error: varPriceErr } = await supabase
-        .from("products")
-        .update({ variety_prices: updatedVarietyPrices })
-        .eq("id", product.id);
-
-      if (varPriceErr) {
-        setSavingProductId(null);
-        setAdminNotice({ type: "error", text: varPriceErr.message });
-        return;
       }
     }
 
+    const { error: varPriceErr } = await supabase
+      .from("products")
+      .update({ variety_prices: updatedVarietyPrices })
+      .eq("id", product.id);
+
     setSavingProductId(null);
+    if (varPriceErr) {
+      setAdminNotice({ type: "error", text: varPriceErr.message });
+      return;
+    }
+
     await loadAllData(true);
     setAdminNotice({ type: "success", text: `Updated prices for ${product.name}.` });
   };
@@ -2189,6 +2211,7 @@ export default function AdminDashboard() {
             <div className="grid md:grid-cols-2 gap-4">
               {filteredCatalog.map((product) => {
                 const isPhotoBusy = uploadingImageProductId === product.id;
+                const parsedVarietyPrices = parseVarietyPricesMap(product.variety_prices);
 
                 return (
                   <div
@@ -2302,11 +2325,11 @@ export default function AdminDashboard() {
                             const busyKey = `${product.id}:${variety}`;
                             const isVarBusy = uploadingVarietyKey === busyKey;
                             const varPriceVal =
-                              varietyPriceEdits[busyKey] ??
-                              (product.variety_prices?.[variety] !== undefined &&
-                              product.variety_prices?.[variety] !== null
-                                ? String(product.variety_prices[variety])
-                                : "");
+                              varietyPriceEdits[busyKey] !== undefined
+                                ? varietyPriceEdits[busyKey]
+                                : parsedVarietyPrices[variety] !== undefined
+                                ? String(parsedVarietyPrices[variety])
+                                : "";
 
                             return (
                               <div
