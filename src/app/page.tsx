@@ -128,7 +128,6 @@ type TrackedOrder = {
   landmark: string | null;
   delivery_window: string;
   subtotal_ghc: number;
-  rider_fee_ghc?: number | null;
   status: string;
   momo_transaction_id: string | null;
   payment_confirmed: boolean;
@@ -138,22 +137,20 @@ type TrackedOrder = {
 
 type LocationZone = {
   name: string;
-  fee: number;
   lat: number;
   lng: number;
 };
 
-// Delivery fee is calculated dynamically based on the customer's location during checkout
 const LOCATION_ZONES: LocationZone[] = [
-  { name: "Abura", fee: 10, lat: 5.125, lng: -1.255 },
-  { name: "Kakumdo", fee: 10, lat: 5.134, lng: -1.258 },
-  { name: "Esuekyir", fee: 10, lat: 5.138, lng: -1.246 },
-  { name: "Ankaful", fee: 15, lat: 5.158, lng: -1.268 },
-  { name: "C/poly areas", fee: 15, lat: 5.118, lng: -1.267 },
-  { name: "Kotokuraba", fee: 15, lat: 5.107, lng: -1.246 },
-  { name: "UCC", fee: 20, lat: 5.115, lng: -1.292 },
-  { name: "Science", fee: 20, lat: 5.119, lng: -1.289 },
-  { name: "Effutu", fee: 20, lat: 5.132, lng: -1.296 },
+  { name: "Abura", lat: 5.125, lng: -1.255 },
+  { name: "Kakumdo", lat: 5.134, lng: -1.258 },
+  { name: "Esuekyir", lat: 5.138, lng: -1.246 },
+  { name: "Ankaful", lat: 5.158, lng: -1.268 },
+  { name: "C/poly areas", lat: 5.118, lng: -1.267 },
+  { name: "Kotokuraba", lat: 5.107, lng: -1.246 },
+  { name: "UCC", lat: 5.115, lng: -1.292 },
+  { name: "Science", lat: 5.119, lng: -1.289 },
+  { name: "Effutu", lat: 5.132, lng: -1.296 },
 ];
 
 const DELIVERY_WINDOWS = [
@@ -186,21 +183,6 @@ function findNearestZoneByCoords(lat: number, lng: number): LocationZone {
     }
   }
   return nearest;
-}
-
-function getLocationDeliveryFee(
-  zoneName: string,
-  coords: { lat: number; lng: number } | null
-): { zoneLabel: string; fee: number } {
-  const matchedZone = LOCATION_ZONES.find((z) => z.name === zoneName);
-  if (matchedZone) {
-    return { zoneLabel: matchedZone.name, fee: matchedZone.fee };
-  }
-  if (coords) {
-    const nearest = findNearestZoneByCoords(coords.lat, coords.lng);
-    return { zoneLabel: nearest.name, fee: nearest.fee };
-  }
-  return { zoneLabel: zoneName || "Cape Coast", fee: 15 };
 }
 
 function toGhanaIntlPhone(raw: string) {
@@ -679,15 +661,6 @@ export default function CustomerStorefront() {
     [cart]
   );
 
-  const hasLocationSelected = Boolean(deliveryZone.trim() || gpsCoords);
-
-  const locationDelivery = useMemo(
-    () => getLocationDeliveryFee(deliveryZone, gpsCoords),
-    [deliveryZone, gpsCoords]
-  );
-
-  const grandTotal = itemsSubtotal + (hasLocationSelected ? locationDelivery.fee : 0);
-
   const handleCaptureGps = () => {
     if (!navigator.geolocation) {
       setCheckoutError("GPS location is not supported on this browser.");
@@ -725,10 +698,6 @@ export default function CustomerStorefront() {
       setCheckoutError("Please enter your name and active phone/WhatsApp number.");
       return;
     }
-    if (!hasLocationSelected) {
-      setCheckoutError("Please select your delivery area or pin your GPS location.");
-      return;
-    }
 
     setSubmittingOrder(true);
 
@@ -761,7 +730,9 @@ export default function CustomerStorefront() {
     }));
 
     const createdAtIso = new Date().toISOString();
-    const zoneForRecord = deliveryZone.trim() || locationDelivery.zoneLabel;
+    const zoneForRecord =
+      deliveryZone.trim() ||
+      (gpsCoords ? findNearestZoneByCoords(gpsCoords.lat, gpsCoords.lng).name : "Cape Coast");
 
     const { error: insertErr } = await supabase.from("orders").insert({
       order_code: orderCode,
@@ -771,8 +742,7 @@ export default function CustomerStorefront() {
       landmark: landmark.trim() || null,
       delivery_window: deliveryWindow,
       items_summary: fullItemsSummary,
-      subtotal_ghc: grandTotal,
-      rider_fee_ghc: locationDelivery.fee,
+      subtotal_ghc: itemsSubtotal,
       status: "Awaiting MoMo Verification",
       momo_transaction_id: momoTxnId.trim() || null,
       momo_receipt_url: uploadedReceiptUrl,
@@ -802,12 +772,12 @@ export default function CustomerStorefront() {
       `Hello CHOP2DOOR! I just placed an order:\n` +
       `*Order Code:* ${orderCode}\n` +
       `*Name:* ${customerName.trim()}\n` +
-      `*Area:* ${zoneForRecord} (Delivery Fee: GH₵ ${locationDelivery.fee.toFixed(2)})\n` +
+      `*Area:* ${zoneForRecord}\n` +
       `*Window:* ${deliveryWindow}\n` +
       `${landmark.trim() ? `*Landmark:* ${landmark.trim()}\n` : ""}` +
       `${mapsUrl ? `*GPS Pin:* ${mapsUrl}\n` : ""}` +
       `${momoTxnId.trim() ? `*MoMo Txn ID:* ${momoTxnId.trim()}\n` : ""}` +
-      `*Total Paid:* GH₵ ${grandTotal.toFixed(2)}\n\n` +
+      `*Total:* GH₵ ${itemsSubtotal.toFixed(2)}\n\n` +
       `*Items:*\n${itemsLines}`;
 
     const waUrl = `https://wa.me/${toGhanaIntlPhone(WHATSAPP_NUMBER)}?text=${encodeURIComponent(
@@ -821,8 +791,7 @@ export default function CustomerStorefront() {
       delivery_zone: zoneForRecord,
       landmark: landmark.trim() || null,
       delivery_window: deliveryWindow,
-      subtotal_ghc: grandTotal,
-      rider_fee_ghc: locationDelivery.fee,
+      subtotal_ghc: itemsSubtotal,
       status: "Awaiting MoMo Verification",
       momo_transaction_id: momoTxnId.trim() || null,
       payment_confirmed: false,
@@ -848,7 +817,7 @@ export default function CustomerStorefront() {
     const { data, error } = await supabase
       .from("orders")
       .select(
-        "order_code, customer_name, customer_phone, delivery_zone, landmark, delivery_window, subtotal_ghc, rider_fee_ghc, status, momo_transaction_id, payment_confirmed, created_at, items_summary"
+        "order_code, customer_name, customer_phone, delivery_zone, landmark, delivery_window, subtotal_ghc, status, momo_transaction_id, payment_confirmed, created_at, items_summary"
       )
       .eq("order_code", code)
       .maybeSingle();
@@ -891,19 +860,6 @@ export default function CustomerStorefront() {
         </tr>`
       )
       .join("");
-
-    const deliveryFeeRow =
-      order.rider_fee_ghc !== undefined && order.rider_fee_ghc !== null
-        ? `
-        <tr>
-          <td style="padding:7px 4px;border-bottom:1px dashed #d6d3d1;">
-            <strong>Delivery Fee (${order.delivery_zone})</strong>
-          </td>
-          <td style="padding:7px 4px;border-bottom:1px dashed #d6d3d1;text-align:right;font-weight:700;white-space:nowrap;">
-            GH₵ ${Number(order.rider_fee_ghc).toFixed(2)}
-          </td>
-        </tr>`
-        : "";
 
     receiptWin.document.write(`
       <!DOCTYPE html>
@@ -955,7 +911,6 @@ export default function CustomerStorefront() {
               </thead>
               <tbody>
                 ${itemsRowsHtml}
-                ${deliveryFeeRow}
               </tbody>
             </table>
 
@@ -994,9 +949,6 @@ export default function CustomerStorefront() {
       `Customer       : ${order.customer_name}`,
       order.customer_phone ? `Phone          : ${order.customer_phone}` : null,
       `Delivery Area  : ${order.delivery_zone}`,
-      order.rider_fee_ghc !== undefined && order.rider_fee_ghc !== null
-        ? `Delivery Fee   : GHC ${Number(order.rider_fee_ghc).toFixed(2)}`
-        : null,
       `Delivery Slot  : ${order.delivery_window}`,
       order.landmark ? `Landmark       : ${order.landmark}` : null,
       order.momo_transaction_id ? `MoMo Txn ID    : ${order.momo_transaction_id}` : null,
@@ -1257,9 +1209,9 @@ export default function CustomerStorefront() {
                   </p>
                 </div>
                 <div className="bg-emerald-950/60 border border-emerald-800/80 rounded-2xl p-3">
-                  <p className="font-black text-amber-300 text-sm">Location-Based</p>
+                  <p className="font-black text-amber-300 text-sm">Doorstep Drop</p>
                   <p className="text-[11px] text-emerald-100/80 mt-0.5">
-                    Calculated from your chosen area or GPS pin
+                    UCC, Abura, Kotokuraba &amp; more
                   </p>
                 </div>
               </div>
@@ -1913,10 +1865,9 @@ export default function CustomerStorefront() {
 
                     <div>
                       <label className="block font-bold text-stone-700 mb-1">
-                        Delivery Town / Area (Determines Delivery Fee) *
+                        Delivery Town / Area *
                       </label>
                       <select
-                        required
                         value={deliveryZone}
                         onChange={(e) => setDeliveryZone(e.target.value)}
                         className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold bg-white"
@@ -1980,7 +1931,7 @@ export default function CustomerStorefront() {
                         Mobile Money Payment Details:
                       </p>
                       <p className="text-amber-900 leading-relaxed">
-                        Send <strong>GH₵ {grandTotal.toFixed(2)}</strong> to{" "}
+                        Send <strong>GH₵ {itemsSubtotal.toFixed(2)}</strong> to{" "}
                         <strong>{MOMO_NUMBER}</strong> (<strong>{MOMO_NAME}</strong>) and enter
                         your Transaction ID or upload a screenshot below:
                       </p>
@@ -2005,26 +1956,10 @@ export default function CustomerStorefront() {
                       </label>
                     </div>
 
-                    {/* Totals Summary */}
-                    <div className="bg-stone-100 rounded-xl p-3 space-y-1 text-xs">
-                      <div className="flex justify-between">
-                        <span>Foodstuffs Subtotal:</span>
-                        <strong>GH₵ {itemsSubtotal.toFixed(2)}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>
-                          Delivery ({hasLocationSelected ? locationDelivery.zoneLabel : "Select location"}):
-                        </span>
-                        <strong>
-                          {hasLocationSelected
-                            ? `GH₵ ${locationDelivery.fee.toFixed(2)}`
-                            : "Based on location"}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between text-sm font-black text-emerald-950 pt-1 border-t border-stone-200">
-                        <span>Grand Total:</span>
-                        <span>GH₵ {grandTotal.toFixed(2)}</span>
-                      </div>
+                    {/* Total Summary */}
+                    <div className="bg-stone-100 rounded-xl p-3 flex justify-between text-sm font-black text-emerald-950">
+                      <span>Total:</span>
+                      <span>GH₵ {itemsSubtotal.toFixed(2)}</span>
                     </div>
 
                     {checkoutError && (
@@ -2184,17 +2119,6 @@ export default function CustomerStorefront() {
                         </span>
                       </div>
                     ))}
-                    {trackedOrder.rider_fee_ghc !== undefined &&
-                      trackedOrder.rider_fee_ghc !== null && (
-                        <div className="py-2 flex items-center justify-between gap-2 text-xs">
-                          <span className="font-bold text-stone-700">
-                            Delivery Fee ({trackedOrder.delivery_zone})
-                          </span>
-                          <span className="font-extrabold text-stone-900 shrink-0">
-                            GH₵ {Number(trackedOrder.rider_fee_ghc).toFixed(2)}
-                          </span>
-                        </div>
-                      )}
                   </div>
 
                   <div className="flex items-center justify-between font-black text-emerald-950 text-sm pt-1">
