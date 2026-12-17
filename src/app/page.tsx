@@ -81,6 +81,7 @@ type Product = {
   variety_images?: unknown;
   variety_photos?: unknown;
   varietyPhotos?: unknown;
+  variety_prices?: unknown;
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes?: string | null;
@@ -204,6 +205,39 @@ function parseJsonIfString(val: unknown): unknown {
   return val;
 }
 
+function getVarietyOverridePrice(
+  product: Product,
+  selectedVariety?: string | null
+): number | null {
+  if (!selectedVariety) return null;
+  const parsed = parseJsonIfString(product.variety_prices);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+
+  const mapObj = parsed as Record<string, unknown>;
+  const rawExact = selectedVariety.trim();
+  const exactClean = cleanLabel(selectedVariety);
+
+  const parsePriceVal = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === "") return null;
+    const num = Number(val);
+    return !Number.isNaN(num) && num >= 0 ? num : null;
+  };
+
+  if (rawExact in mapObj) {
+    const direct = parsePriceVal(mapObj[rawExact]);
+    if (direct !== null) return direct;
+  }
+
+  for (const [rawKey, rawVal] of Object.entries(mapObj)) {
+    if (cleanLabel(rawKey) === exactClean) {
+      const matched = parsePriceVal(rawVal);
+      if (matched !== null) return matched;
+    }
+  }
+
+  return null;
+}
+
 function getAdminVarietyPhoto(
   product: Product,
   selectedVariety?: string | null
@@ -244,13 +278,11 @@ function getAdminVarietyPhoto(
     } else if (typeof container === "object") {
       const mapObj = container as Record<string, unknown>;
 
-      // 1. Direct exact key match first
       if (rawExact in mapObj) {
         const direct = extractUrlFromValue(mapObj[rawExact]);
         if (direct) return direct;
       }
 
-      // 2. Case-insensitive trimmed match
       for (const [rawKey, rawVal] of Object.entries(mapObj)) {
         if (cleanLabel(rawKey) === exactClean) {
           const found = extractUrlFromValue(rawVal);
@@ -258,7 +290,6 @@ function getAdminVarietyPhoto(
         }
       }
 
-      // 3. Normalized partial match fallback
       for (const [rawKey, rawVal] of Object.entries(mapObj)) {
         const key = normalizeKey(rawKey);
         if (key && (key === targetKey || key.includes(targetKey) || targetKey.includes(key))) {
@@ -382,6 +413,7 @@ export default function CustomerStorefront() {
 
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number>>({});
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
+  const [priceSource, setPriceSource] = useState<Record<number, "variety" | "variant">>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
   const [addedFlashId, setAddedFlashId] = useState<number | null>(null);
 
@@ -446,6 +478,7 @@ export default function CustomerStorefront() {
 
         const defaultVars: Record<number, number> = {};
         const defaultVariety: Record<number, string> = {};
+        const defaultPriceSource: Record<number, "variety" | "variant"> = {};
         const defaultPrep: Record<number, string> = {};
 
         list.forEach((p) => {
@@ -453,12 +486,19 @@ export default function CustomerStorefront() {
             (a, b) => Number(a.price_ghc) - Number(b.price_ghc)
           );
           if (sortedVars[0]) defaultVars[p.id] = sortedVars[0].id;
-          if (p.varieties && p.varieties.length > 0) defaultVariety[p.id] = p.varieties[0];
+          if (p.varieties && p.varieties.length > 0) {
+            const firstVariety = p.varieties[0];
+            defaultVariety[p.id] = firstVariety;
+            if (getVarietyOverridePrice(p, firstVariety) !== null) {
+              defaultPriceSource[p.id] = "variety";
+            }
+          }
           if (p.prep_services && p.prep_services.length > 0) defaultPrep[p.id] = p.prep_services[0];
         });
 
         setSelectedVariants(defaultVars);
         setSelectedVarieties(defaultVariety);
+        setPriceSource(defaultPriceSource);
         setSelectedPreps(defaultPrep);
       }
 
@@ -498,7 +538,28 @@ export default function CustomerStorefront() {
   const showInPictureArea = (productId: number, variety?: string) => {
     if (variety !== undefined) {
       setSelectedVarieties((prev) => ({ ...prev, [productId]: variety }));
+      setPriceSource((prev) => ({ ...prev, [productId]: "variety" }));
     }
+  };
+
+  const getActivePriceGhc = (
+    product: Product,
+    activeVariety: string | null,
+    activeVar: Variant | undefined
+  ): number => {
+    const source = priceSource[product.id];
+    const varietyOverride = getVarietyOverridePrice(product, activeVariety);
+
+    if (source === "variety" && varietyOverride !== null) {
+      return varietyOverride;
+    }
+    if (activeVar) {
+      return Number(activeVar.price_ghc);
+    }
+    if (varietyOverride !== null) {
+      return varietyOverride;
+    }
+    return 0;
   };
 
   const handleAddToCart = (product: Product) => {
@@ -508,11 +569,22 @@ export default function CustomerStorefront() {
     );
     const chosenVarId = selectedVariants[product.id] ?? sortedVars[0]?.id;
     const variant = sortedVars.find((v) => v.id === chosenVarId) || sortedVars[0];
-    if (!variant) return;
+    const variety =
+      selectedVarieties[product.id] ||
+      (product.varieties && product.varieties[0]) ||
+      "";
+    const priceGhc = getActivePriceGhc(product, variety || null, variant);
+    if (!variant && getVarietyOverridePrice(product, variety || null) === null) return;
 
-    const variety = selectedVarieties[product.id] || "";
+    const unitLabel =
+      priceSource[product.id] === "variety" &&
+      variety &&
+      getVarietyOverridePrice(product, variety) !== null
+        ? `${variety} Price`
+        : variant?.unit_label || "Standard";
+
     const prepService = selectedPreps[product.id] || "";
-    const key = `${product.id}|${variant.id}|${variety}|${prepService}`;
+    const key = `${product.id}|${variant?.id ?? "var"}|${variety}|${prepService}|${priceGhc}`;
 
     setCart((prev) => {
       const existing = prev.find((c) => c.key === key);
@@ -527,8 +599,8 @@ export default function CustomerStorefront() {
           productName: product.name,
           variety,
           prepService,
-          unitLabel: variant.unit_label,
-          priceGhc: Number(variant.price_ghc),
+          unitLabel,
+          priceGhc: Number(priceGhc),
           quantity: 1,
         },
       ];
@@ -1212,6 +1284,7 @@ export default function CustomerStorefront() {
                 selectedVarieties[product.id] ||
                 (product.varieties && product.varieties[0]) ||
                 null;
+              const activePrice = getActivePriceGhc(product, activeVariety, activeVar);
               const rawImg = getRawProductImage(product, activeVariety);
               const resolvedImg = resolveProductImageSrc(rawImg);
               const brokenKey = `${product.id}|${resolvedImg || ""}`;
@@ -1292,6 +1365,7 @@ export default function CustomerStorefront() {
                           {product.varieties.map((v) => {
                             const selected =
                               (selectedVarieties[product.id] || product.varieties![0]) === v;
+                            const vPrice = getVarietyOverridePrice(product, v);
                             return (
                               <button
                                 key={v}
@@ -1303,7 +1377,16 @@ export default function CustomerStorefront() {
                                     : "bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100"
                                 }`}
                               >
-                                {v}
+                                <span>{v}</span>
+                                {vPrice !== null && (
+                                  <span
+                                    className={`ml-1.5 text-[11px] ${
+                                      selected ? "text-amber-300 font-extrabold" : "text-emerald-800 font-extrabold"
+                                    }`}
+                                  >
+                                    GH₵ {vPrice.toFixed(2)}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -1348,17 +1431,23 @@ export default function CustomerStorefront() {
                         </label>
                         <div className="grid grid-cols-2 gap-2">
                           {sortedVars.map((variant) => {
-                            const isSelected = activeVar?.id === variant.id;
+                            const isSelected =
+                              priceSource[product.id] !== "variety" &&
+                              activeVar?.id === variant.id;
                             return (
                               <button
                                 key={variant.id}
                                 type="button"
-                                onClick={() =>
+                                onClick={() => {
                                   setSelectedVariants((prev) => ({
                                     ...prev,
                                     [product.id]: variant.id,
-                                  }))
-                                }
+                                  }));
+                                  setPriceSource((prev) => ({
+                                    ...prev,
+                                    [product.id]: "variant",
+                                  }));
+                                }}
                                 className={`text-left px-3 py-2.5 rounded-xl border text-xs transition ${
                                   isSelected
                                     ? "bg-amber-50 border-amber-400 text-emerald-950 font-extrabold"
@@ -1386,13 +1475,16 @@ export default function CustomerStorefront() {
                         Price
                       </span>
                       <span className="text-lg font-black text-emerald-950">
-                        GH₵ {activeVar ? Number(activeVar.price_ghc).toFixed(2) : "0.00"}
+                        GH₵ {activePrice.toFixed(2)}
                       </span>
                     </div>
 
                     <button
                       type="button"
-                      disabled={!product.in_stock || !activeVar}
+                      disabled={
+                        !product.in_stock ||
+                        (!activeVar && getVarietyOverridePrice(product, activeVariety) === null)
+                      }
                       onClick={() => handleAddToCart(product)}
                       className={`inline-flex items-center justify-center gap-1.5 text-xs font-extrabold px-4 py-3 rounded-xl transition ${
                         !product.in_stock
