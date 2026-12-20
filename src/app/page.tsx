@@ -357,15 +357,7 @@ function getMappedProductAsset(
   return null;
 }
 
-function getRawProductImage(
-  product: Product,
-  selectedVariety?: string | null
-): string | null {
-  const varietyPhoto = getAdminVarietyPhoto(product, selectedVariety);
-  if (varietyPhoto) {
-    return varietyPhoto;
-  }
-
+function getProductDefaultImage(product: Product): string | null {
   const record = product as Record<string, unknown>;
   const candidates: unknown[] = [
     record.image_url,
@@ -382,23 +374,14 @@ function getRawProductImage(
 
   for (const val of candidates) {
     const direct = extractUrlFromValue(val);
-    if (direct) {
-      return direct;
-    }
+    if (direct) return direct;
     if (Array.isArray(val) && val.length > 0) {
       const first = extractUrlFromValue(val[0]);
-      if (first) {
-        return first;
-      }
+      if (first) return first;
     }
   }
 
-  const mapped = getMappedProductAsset(product.name, selectedVariety);
-  if (mapped) {
-    return mapped;
-  }
-
-  return null;
+  return getMappedProductAsset(product.name, null);
 }
 
 function safeEncodePath(path: string): string {
@@ -433,11 +416,43 @@ function resolveProductImageSrc(rawUrl?: string | null): string | null {
   return data?.publicUrl || safeEncodePath(`/products/${cleaned.replace(/^products\//, "")}`);
 }
 
+function getImageCandidateChain(product: Product, selectedVariety?: string | null): string[] {
+  const rawList: (string | null)[] = [
+    getAdminVarietyPhoto(product, selectedVariety),
+    getMappedProductAsset(product.name, selectedVariety),
+    getProductDefaultImage(product),
+    getMappedProductAsset(product.name, null),
+  ];
+
+  const resolved: string[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of rawList) {
+    const src = resolveProductImageSrc(raw);
+    if (!src || seen.has(src)) continue;
+    seen.add(src);
+    resolved.push(src);
+
+    // If a local /products/*.jpeg path fails, try .jpg and .png variants
+    if (src.startsWith("/products/")) {
+      for (const ext of [".jpg", ".jpeg", ".png", ".webp"]) {
+        const alt = src.replace(/\.(jpe?g|png|webp)$/i, ext);
+        if (!seen.has(alt)) {
+          seen.add(alt);
+          resolved.push(alt);
+        }
+      }
+    }
+  }
+
+  return resolved;
+}
+
 export default function CustomerStorefront() {
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
-  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [candidateIndex, setCandidateIndex] = useState<Record<string, number>>({});
 
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -505,7 +520,7 @@ export default function CustomerStorefront() {
       if (!prodRes.error && prodRes.data) {
         const list = prodRes.data as Product[];
         setProducts(list);
-        setBrokenImages({});
+        setCandidateIndex({});
 
         const defaultVars: Record<number, number> = {};
         const defaultVariety: Record<number, string> = {};
@@ -1290,11 +1305,10 @@ export default function CustomerStorefront() {
                 (product.varieties && product.varieties[0]) ||
                 null;
               const activePrice = getActivePriceGhc(product, activeVariety, activeVar);
-              const rawImg = getRawProductImage(product, activeVariety);
-              const resolvedImg = resolveProductImageSrc(rawImg);
-              const brokenKey = `${product.id}|${resolvedImg || ""}`;
-              const isBroken = Boolean(brokenImages[brokenKey]);
-              const imgToRender = resolvedImg && !isBroken ? resolvedImg : null;
+              const candidates = getImageCandidateChain(product, activeVariety);
+              const chainKey = `${product.id}|${activeVariety || ""}`;
+              const idx = candidateIndex[chainKey] ?? 0;
+              const imgToRender = candidates[idx] ?? null;
 
               return (
                 <div
@@ -1322,9 +1336,13 @@ export default function CustomerStorefront() {
                               : product.name
                           }
                           onError={() => {
-                            if (!isBroken && resolvedImg) {
-                              setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }));
-                            }
+                            setCandidateIndex((prev) => {
+                              const current = prev[chainKey] ?? 0;
+                              if (current + 1 < candidates.length) {
+                                return { ...prev, [chainKey]: current + 1 };
+                              }
+                              return { ...prev, [chainKey]: candidates.length };
+                            });
                           }}
                           className="w-full h-full object-cover transition-opacity duration-150"
                         />
