@@ -38,6 +38,9 @@ const LOGO_SRC = "/chop2door-logo.jpg";
 const FLYER_SRC = LOGO_SRC;
 
 const PRODUCT_IMAGE_MAP: Record<string, string> = {
+  "red beans": "/products/Red Beans.jpeg",
+  "red bean": "/products/Red Beans.jpeg",
+  "beans (red)": "/products/Red Beans.jpeg",
   "bambara beans": "/products/Bambara Beans (Aboboi).jpeg",
   "bambara beans (aboboi)": "/products/Bambara Beans (Aboboi).jpeg",
   aboboi: "/products/Bambara Beans (Aboboi).jpeg",
@@ -433,7 +436,7 @@ function getImageCandidateChain(product: Product, selectedVariety?: string | nul
     seen.add(src);
     resolved.push(src);
 
-    // If a local /products/*.jpeg path fails, try .jpg and .png variants
+    // If a local /products/*.jpeg path fails, try .jpg, .png, and .webp variants
     if (src.startsWith("/products/")) {
       for (const ext of [".jpg", ".jpeg", ".png", ".webp"]) {
         const alt = src.replace(/\.(jpe?g|png|webp)$/i, ext);
@@ -585,6 +588,13 @@ export default function CustomerStorefront() {
     if (variety !== undefined) {
       setSelectedVarieties((prev) => ({ ...prev, [productId]: variety }));
       setPriceSource((prev) => ({ ...prev, [productId]: "variety" }));
+      setCandidateIndex((prev) => {
+        const next = { ...prev };
+        Object.keys(next).forEach((k) => {
+          if (k.startsWith(`${productId}|`)) delete next[k];
+        });
+        return next;
+      });
     }
   };
 
