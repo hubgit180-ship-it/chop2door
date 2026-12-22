@@ -30,6 +30,7 @@ import {
   Sparkles,
   Camera,
   Image as ImageIcon,
+  Pencil,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -300,6 +301,13 @@ export default function AdminDashboard() {
   const [uploadingImageProductId, setUploadingImageProductId] = useState<number | null>(null);
   const [uploadingVarietyKey, setUploadingVarietyKey] = useState<string | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
+
+  // Variety edit / add / delete state
+  const [editingVarietyKey, setEditingVarietyKey] = useState<string | null>(null);
+  const [editingVarietyName, setEditingVarietyName] = useState("");
+  const [addingVarietyProductId, setAddingVarietyProductId] = useState<number | null>(null);
+  const [newVarietyName, setNewVarietyName] = useState("");
+  const [mutatingVarietyProductId, setMutatingVarietyProductId] = useState<number | null>(null);
 
   const [showAddProductForm, setShowAddProductForm] = useState(false);
   const [newProdName, setNewProdName] = useState("");
@@ -826,6 +834,197 @@ export default function AdminDashboard() {
     setProducts((prev) =>
       prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
     );
+  };
+
+  const handleAddVariety = async (product: Product) => {
+    const trimmed = newVarietyName.trim();
+    if (!trimmed) return;
+
+    const currentVarieties = product.varieties || [];
+    if (currentVarieties.some((v) => v.toLowerCase() === trimmed.toLowerCase())) {
+      setAdminNotice({ type: "error", text: `"${trimmed}" already exists on ${product.name}.` });
+      return;
+    }
+
+    const nextVarieties = [...currentVarieties, trimmed];
+    setMutatingVarietyProductId(product.id);
+    setAdminNotice(null);
+
+    const { error } = await supabase
+      .from("products")
+      .update({ varieties: nextVarieties })
+      .eq("id", product.id);
+
+    setMutatingVarietyProductId(null);
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, varieties: nextVarieties } : p))
+    );
+    setVarietyPriceEdits((prev) => ({
+      ...prev,
+      [`${product.id}:${trimmed}`]: "",
+    }));
+    setNewVarietyName("");
+    setAddingVarietyProductId(null);
+    setAdminNotice({ type: "success", text: `Added variety "${trimmed}" to ${product.name}.` });
+  };
+
+  const handleRenameVariety = async (product: Product, oldVariety: string) => {
+    const nextName = editingVarietyName.trim();
+    if (!nextName) return;
+    if (nextName === oldVariety) {
+      setEditingVarietyKey(null);
+      return;
+    }
+
+    const currentVarieties = product.varieties || [];
+    if (
+      currentVarieties.some(
+        (v) => v !== oldVariety && v.toLowerCase() === nextName.toLowerCase()
+      )
+    ) {
+      setAdminNotice({ type: "error", text: `"${nextName}" already exists on ${product.name}.` });
+      return;
+    }
+
+    const nextVarieties = currentVarieties.map((v) => (v === oldVariety ? nextName : v));
+
+    const nextVarietyImages: Record<string, string> = { ...(product.variety_images || {}) };
+    if (oldVariety in nextVarietyImages) {
+      nextVarietyImages[nextName] = nextVarietyImages[oldVariety];
+      delete nextVarietyImages[oldVariety];
+    }
+
+    const currentVarietyPrices = parseVarietyPricesMap(product.variety_prices);
+    const oldKey = `${product.id}:${oldVariety}`;
+    const newKey = `${product.id}:${nextName}`;
+    const draftPrice = varietyPriceEdits[oldKey];
+
+    const nextVarietyPrices: Record<string, number> = { ...currentVarietyPrices };
+    if (oldVariety in nextVarietyPrices) {
+      nextVarietyPrices[nextName] = nextVarietyPrices[oldVariety];
+      delete nextVarietyPrices[oldVariety];
+    }
+    if (draftPrice !== undefined && draftPrice.trim() !== "") {
+      const parsedDraft = Number(draftPrice);
+      if (!Number.isNaN(parsedDraft) && parsedDraft >= 0) {
+        nextVarietyPrices[nextName] = parsedDraft;
+      }
+    }
+
+    setMutatingVarietyProductId(product.id);
+    setAdminNotice(null);
+
+    const { error } = await supabase
+      .from("products")
+      .update({
+        varieties: nextVarieties,
+        variety_images: nextVarietyImages,
+        variety_prices: nextVarietyPrices,
+      })
+      .eq("id", product.id);
+
+    setMutatingVarietyProductId(null);
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === product.id
+          ? {
+              ...p,
+              varieties: nextVarieties,
+              variety_images: nextVarietyImages,
+              variety_prices: nextVarietyPrices,
+            }
+          : p
+      )
+    );
+    setVarietyPriceEdits((prev) => {
+      const copy = { ...prev };
+      const val = copy[oldKey];
+      delete copy[oldKey];
+      if (val !== undefined) copy[newKey] = val;
+      return copy;
+    });
+    setEditingVarietyKey(null);
+    setEditingVarietyName("");
+    setAdminNotice({
+      type: "success",
+      text: `Renamed "${oldVariety}" to "${nextName}" on ${product.name}.`,
+    });
+  };
+
+  const handleDeleteVariety = async (product: Product, varietyName: string) => {
+    if (!window.confirm(`Delete variety "${varietyName}" from "${product.name}"?`)) return;
+
+    const currentVarieties = product.varieties || [];
+    const nextVarieties = currentVarieties.filter((v) => v !== varietyName);
+
+    const existingUrl = product.variety_images?.[varietyName];
+    const oldPath = extractStoragePathFromPublicUrl(existingUrl);
+    const nextVarietyImages: Record<string, string> = { ...(product.variety_images || {}) };
+    delete nextVarietyImages[varietyName];
+
+    const nextVarietyPrices: Record<string, number> = {
+      ...parseVarietyPricesMap(product.variety_prices),
+    };
+    delete nextVarietyPrices[varietyName];
+
+    setMutatingVarietyProductId(product.id);
+    setAdminNotice(null);
+
+    const { error } = await supabase
+      .from("products")
+      .update({
+        varieties: nextVarieties.length ? nextVarieties : null,
+        variety_images: nextVarietyImages,
+        variety_prices: nextVarietyPrices,
+      })
+      .eq("id", product.id);
+
+    if (error) {
+      setMutatingVarietyProductId(null);
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    if (oldPath) {
+      await supabase.storage.from(PRODUCT_BUCKET).remove([oldPath]);
+    }
+
+    setMutatingVarietyProductId(null);
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === product.id
+          ? {
+              ...p,
+              varieties: nextVarieties.length ? nextVarieties : null,
+              variety_images: nextVarietyImages,
+              variety_prices: nextVarietyPrices,
+            }
+          : p
+      )
+    );
+    setVarietyPriceEdits((prev) => {
+      const copy = { ...prev };
+      delete copy[`${product.id}:${varietyName}`];
+      return copy;
+    });
+    if (editingVarietyKey === `${product.id}:${varietyName}`) {
+      setEditingVarietyKey(null);
+      setEditingVarietyName("");
+    }
+    setAdminNotice({
+      type: "success",
+      text: `Deleted variety "${varietyName}" from ${product.name}.`,
+    });
   };
 
   const handleSaveProductPrices = async (product: Product) => {
@@ -2043,7 +2242,7 @@ export default function AdminDashboard() {
                           <p className="text-xs text-stone-500">
                             {[item.variety, item.prepService].filter(Boolean).join(" • ") ||
                               "Standard prep"}{" "}
-- Orders: {item.orderCodes.join(", ")}
+                            - Orders: {item.orderCodes.join(", ")}
                           </p>
                         </div>
                       </div>
@@ -2211,6 +2410,7 @@ export default function AdminDashboard() {
             <div className="grid md:grid-cols-2 gap-4">
               {filteredCatalog.map((product) => {
                 const isPhotoBusy = uploadingImageProductId === product.id;
+                const isVarietyBusy = mutatingVarietyProductId === product.id;
                 const parsedVarietyPrices = parseVarietyPricesMap(product.variety_prices);
 
                 return (
@@ -2307,23 +2507,70 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Per-Variety Photos & Individual Variety Prices */}
-                    {product.varieties && product.varieties.length > 0 && (
-                      <div className="pt-2.5 border-t border-stone-100 space-y-2 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-extrabold text-stone-700">
-                            Variety Photos &amp; Prices (auto-swaps on customer selection)
-                          </span>
-                          <span className="text-[10px] text-stone-400">
-                            {Object.keys(product.variety_images || {}).length}/{product.varieties.length} pics
-                          </span>
+                    {/* Varieties: Edit, Delete, Add, Photos & Individual Prices */}
+                    <div className="pt-2.5 border-t border-stone-100 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-stone-700">
+                          Varieties, Photos &amp; Prices
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {product.varieties && product.varieties.length > 0 && (
+                            <span className="text-[10px] text-stone-400">
+                              {Object.keys(product.variety_images || {}).length}/
+                              {product.varieties.length} pics
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isVarietyBusy}
+                            onClick={() => {
+                              setAddingVarietyProductId(product.id);
+                              setNewVarietyName("");
+                            }}
+                            className="text-[11px] font-extrabold text-emerald-800 hover:underline"
+                          >
+                            + Add variety
+                          </button>
                         </div>
+                      </div>
 
+                      {addingVarietyProductId === product.id && (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="Variety name (e.g. White Beans)"
+                            value={newVarietyName}
+                            onChange={(e) => setNewVarietyName(e.target.value)}
+                            className="flex-1 bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={isVarietyBusy}
+                            onClick={() => handleAddVariety(product)}
+                            className="bg-emerald-900 text-amber-300 font-bold px-2.5 py-1.5 rounded-lg"
+                          >
+                            Add
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddingVarietyProductId(null);
+                              setNewVarietyName("");
+                            }}
+                            className="text-stone-500 px-1.5"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      {product.varieties && product.varieties.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {product.varieties.map((variety) => {
                             const varUrl = product.variety_images?.[variety];
                             const busyKey = `${product.id}:${variety}`;
                             const isVarBusy = uploadingVarietyKey === busyKey;
+                            const isEditingThis = editingVarietyKey === busyKey;
                             const varPriceVal =
                               varietyPriceEdits[busyKey] !== undefined
                                 ? varietyPriceEdits[busyKey]
@@ -2337,7 +2584,7 @@ export default function AdminDashboard() {
                                 className="flex flex-col justify-between gap-2 bg-stone-50 border border-stone-200/80 rounded-xl p-2"
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
                                     {varUrl ? (
                                       <button
                                         type="button"
@@ -2356,38 +2603,97 @@ export default function AdminDashboard() {
                                         No Pic
                                       </div>
                                     )}
-                                    <span className="font-bold text-stone-800 truncate">
-                                      {variety}
-                                    </span>
+
+                                    {isEditingThis ? (
+                                      <input
+                                        type="text"
+                                        value={editingVarietyName}
+                                        onChange={(e) => setEditingVarietyName(e.target.value)}
+                                        className="w-full bg-white border border-emerald-400 rounded-lg px-2 py-1 text-xs font-bold text-stone-900"
+                                        autoFocus
+                                      />
+                                    ) : (
+                                      <span className="font-bold text-stone-800 truncate">
+                                        {variety}
+                                      </span>
+                                    )}
                                   </div>
 
-                                  <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
-                                    <label className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:underline cursor-pointer">
-                                      <Camera className="w-3 h-3" />
-                                      <span>
-                                        {isVarBusy ? "..." : varUrl ? "Change" : "Upload"}
-                                      </span>
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        disabled={isVarBusy}
-                                        onChange={(e) => {
-                                          const f = e.target.files?.[0];
-                                          if (f) handleUploadVarietyPhoto(product, variety, f);
-                                          e.target.value = "";
-                                        }}
-                                        className="hidden"
-                                      />
-                                    </label>
-
-                                    {varUrl && !isVarBusy && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveVarietyPhoto(product, variety)}
-                                        className="font-bold text-red-600 hover:underline"
-                                      >
-                                        Del
-                                      </button>
+                                  <div className="flex items-center gap-1 shrink-0 text-[11px]">
+                                    {isEditingThis ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={isVarietyBusy}
+                                          onClick={() => handleRenameVariety(product, variety)}
+                                          className="font-bold text-emerald-800 hover:underline"
+                                          title="Save variety name"
+                                        >
+                                          Save
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingVarietyKey(null);
+                                            setEditingVarietyName("");
+                                          }}
+                                          className="text-stone-500 hover:text-stone-800"
+                                          title="Cancel edit"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={isVarietyBusy}
+                                          onClick={() => {
+                                            setEditingVarietyKey(busyKey);
+                                            setEditingVarietyName(variety);
+                                          }}
+                                          className="p-1 text-stone-600 hover:text-emerald-900 rounded"
+                                          title={`Edit ${variety}`}
+                                        >
+                                          <Pencil className="w-3 h-3" />
+                                        </button>
+                                        <label className="inline-flex items-center gap-0.5 font-bold text-emerald-800 hover:underline cursor-pointer">
+                                          <Camera className="w-3 h-3" />
+                                          <span>
+                                            {isVarBusy ? "..." : varUrl ? "Change" : "Upload"}
+                                          </span>
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            disabled={isVarBusy}
+                                            onChange={(e) => {
+                                              const f = e.target.files?.[0];
+                                              if (f) handleUploadVarietyPhoto(product, variety, f);
+                                              e.target.value = "";
+                                            }}
+                                            className="hidden"
+                                          />
+                                        </label>
+                                        {varUrl && !isVarBusy && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveVarietyPhoto(product, variety)}
+                                            className="font-bold text-amber-700 hover:underline"
+                                            title="Remove variety photo only"
+                                          >
+                                            Pic×
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          disabled={isVarietyBusy}
+                                          onClick={() => handleDeleteVariety(product, variety)}
+                                          className="p-1 text-red-600 hover:bg-red-50 rounded"
+                                          title={`Delete variety ${variety}`}
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      </>
                                     )}
                                   </div>
                                 </div>
@@ -2417,8 +2723,12 @@ export default function AdminDashboard() {
                             );
                           })}
                         </div>
-                      </div>
-                    )}
+                      ) : (
+                        <p className="text-[11px] text-stone-400">
+                          No varieties added yet.
+                        </p>
+                      )}
+                    </div>
 
                     <div className="space-y-2 pt-2 border-t border-stone-100 text-xs">
                       {(product.product_variants || []).map((v) => (
@@ -2843,7 +3153,7 @@ export default function AdminDashboard() {
                 CHOP<span className="text-amber-400">2</span>DOOR
               </span>{" "}
               <span className="text-emerald-300/80">
-- Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
+                - Cape Coast Operations &amp; Profit Desk (10:00 AM – 7:00 PM)
               </span>
             </div>
           </div>
