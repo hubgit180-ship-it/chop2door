@@ -1557,8 +1557,14 @@ export default function CustomerStorefront() {
             className="block group"
           >
             <img
-              src="/Chop2door Special Meal2.jpeg"
+              src={encodeURI("/Chop2door Special Meal3.jpeg")}
               alt="CHOP2DOOR Home-Made Meals — Banku, Tuo Zaafi, Okro, Kontomire, Palmnut soup, Groundnut soup, Gravy stew"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.dataset.fallbackApplied) return;
+                img.dataset.fallbackApplied = "1";
+                img.src = encodeURI("/Chop2door Special Meal2.jpeg");
+              }}
               className="w-full h-auto block object-cover transition-transform duration-300 group-hover:scale-[1.01]"
             />
           </a>
