@@ -1546,6 +1546,24 @@ export default function CustomerStorefront() {
           </section>
         )}
 
+        {/* Home-Made Meals Banner */}
+        <section className="rounded-2xl sm:rounded-3xl overflow-hidden border border-emerald-900/15 shadow-md bg-emerald-950">
+          <a
+            href={`https://wa.me/${toGhanaIntlPhone(WHATSAPP_NUMBER)}?text=${encodeURIComponent(
+              "Hello CHOP2DOOR! I would like to order a Home-Made Meal."
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block group"
+          >
+            <img
+              src="/Chop2door Special Meal2.jpeg"
+              alt="CHOP2DOOR Home-Made Meals — Banku, Tuo Zaafi, Okro, Kontomire, Palmnut soup, Groundnut soup, Gravy stew"
+              className="w-full h-auto block object-cover transition-transform duration-300 group-hover:scale-[1.01]"
+            />
+          </a>
+        </section>
+
         {/* Customer Reviews Showcase & Submission */}
         <section className="bg-white border border-stone-200 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-4">
