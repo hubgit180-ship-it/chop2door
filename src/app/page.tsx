@@ -7,6 +7,8 @@ import {
   Search,
   Sparkles,
   ArrowRight,
+  ArrowUp,
+  ArrowDown,
   CheckCircle2,
   Plus,
   Minus,
@@ -506,6 +508,28 @@ export default function CustomerStorefront() {
     type: "error" | "success";
     text: string;
   } | null>(null);
+
+  const [showScrollUp, setShowScrollUp] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollUp(window.scrollY > 300);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const scrollToBottom = () => {
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "smooth",
+    });
+  };
 
   useEffect(() => {
     const fetchStoreData = async () => {
@@ -2214,6 +2238,36 @@ export default function CustomerStorefront() {
         momoNumber={MOMO_NUMBER}
         storeUrl={STORE_URL}
       />
+
+      {/* Floating Scroll Up / Down Buttons */}
+      {!cartOpen && !trackModalOpen && !flyerModalOpen && (
+        <div
+          className={`fixed right-3.5 sm:right-5 z-40 flex flex-col gap-2 transition-all ${
+            totalCartCount > 0 ? "bottom-20 sm:bottom-6" : "bottom-5 sm:bottom-6"
+          }`}
+        >
+          {showScrollUp && (
+            <button
+              type="button"
+              onClick={scrollToTop}
+              aria-label="Scroll to top"
+              title="Scroll to top"
+              className="w-10 h-10 rounded-full bg-emerald-950/95 hover:bg-emerald-900 border border-amber-400/70 text-amber-300 shadow-lg flex items-center justify-center transition active:scale-95"
+            >
+              <ArrowUp className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="Scroll to bottom"
+            title="Scroll to bottom"
+            className="w-10 h-10 rounded-full bg-emerald-950/95 hover:bg-emerald-900 border border-amber-400/70 text-amber-300 shadow-lg flex items-center justify-center transition active:scale-95"
+          >
+            <ArrowDown className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
