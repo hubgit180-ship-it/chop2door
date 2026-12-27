@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createClient, User } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import {
   ShoppingBag,
   Search,
@@ -23,10 +23,8 @@ import {
   Receipt,
   Share2,
   Phone,
-  UserCircle2,
 } from "lucide-react";
 import FlyerShareModal from "@/components/FlyerShareModal";
-import AccountModal from "@/components/AccountModal";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -146,15 +144,6 @@ type LocationZone = {
   name: string;
   lat: number;
   lng: number;
-};
-
-type Profile = {
-  id: string;
-  full_name: string;
-  phone: string;
-  email: string;
-  default_zone: string;
-  default_landmark: string;
 };
 
 const LOCATION_ZONES: LocationZone[] = [
@@ -449,6 +438,7 @@ function getImageCandidateChain(product: Product, selectedVariety?: string | nul
     seen.add(src);
     resolved.push(src);
 
+    // If a local /products/*.jpeg path fails, try .jpg, .png, and .webp variants
     if (src.startsWith("/products/")) {
       for (const ext of [".jpg", ".jpeg", ".png", ".webp"]) {
         const alt = src.replace(/\.(jpe?g|png|webp)$/i, ext);
@@ -481,10 +471,6 @@ export default function CustomerStorefront() {
   const imageAreaRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const [flyerModalOpen, setFlyerModalOpen] = useState(false);
-
-  const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [userProfile, setUserProfile] = useState<Profile | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -524,28 +510,6 @@ export default function CustomerStorefront() {
   } | null>(null);
 
   const [showScrollUp, setShowScrollUp] = useState(false);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      const u = data.session?.user ?? null;
-      setAuthUser(u);
-      if (u) {
-        const { data: prof } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", u.id)
-          .maybeSingle();
-        if (prof) {
-          const p = prof as Profile;
-          setUserProfile(p);
-          if (p.full_name) setCustomerName(p.full_name);
-          if (p.phone) setCustomerPhone(p.phone);
-          if (p.default_zone) setDeliveryZone(p.default_zone);
-          if (p.default_landmark) setLandmark(p.default_landmark);
-        }
-      }
-    });
-  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -821,7 +785,6 @@ export default function CustomerStorefront() {
 
     const { error: insertErr } = await supabase.from("orders").insert({
       order_code: orderCode,
-      user_id: authUser?.id ?? null,
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
       delivery_zone: zoneForRecord,
@@ -1163,17 +1126,6 @@ export default function CustomerStorefront() {
 
             <button
               type="button"
-              onClick={() => setAccountModalOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
-            >
-              <UserCircle2 className="w-3.5 h-3.5 text-amber-400" />
-              <span>
-                {authUser ? userProfile?.full_name?.split(" ")[0] || "Account" : "Account"}
-              </span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => {
                 setPlacedOrderSuccess(null);
                 setCartOpen(true);
@@ -1192,14 +1144,14 @@ export default function CustomerStorefront() {
         </div>
 
         {/* Mobile Quick Utility Strip */}
-        <div className="sm:hidden border-t border-emerald-800/70 bg-emerald-900/60 px-3.5 py-2 flex items-center justify-between gap-1.5 text-[11px]">
+        <div className="sm:hidden border-t border-emerald-800/70 bg-emerald-900/60 px-3.5 py-2 flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
             onClick={() => setFlyerModalOpen(true)}
             className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-amber-400/40 text-amber-300 font-extrabold py-1.5 rounded-lg"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span>Flyer</span>
+            <span>Share Flyer</span>
           </button>
 
           <button
@@ -1211,18 +1163,7 @@ export default function CustomerStorefront() {
             className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg"
           >
             <Receipt className="w-3.5 h-3.5 text-amber-400" />
-            <span>Track</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAccountModalOpen(true)}
-            className="flex-1 inline-flex items-center justify-center gap-1 bg-emerald-950/80 border border-emerald-700/80 text-emerald-100 font-bold py-1.5 rounded-lg"
-          >
-            <UserCircle2 className="w-3.5 h-3.5 text-amber-400" />
-            <span>
-              {authUser ? userProfile?.full_name?.split(" ")[0] || "Account" : "Account"}
-            </span>
+            <span>Track / Receipt</span>
           </button>
         </div>
       </header>
@@ -2298,27 +2239,8 @@ export default function CustomerStorefront() {
         storeUrl={STORE_URL}
       />
 
-      {/* Customer Account Modal */}
-      <AccountModal
-        open={accountModalOpen}
-        onClose={() => setAccountModalOpen(false)}
-        supabase={supabase}
-        user={authUser}
-        profile={userProfile}
-        zones={LOCATION_ZONES.map((z) => z.name)}
-        onAuthChange={(u, p) => {
-          setAuthUser(u);
-          setUserProfile(p);
-          if (p?.full_name) setCustomerName(p.full_name);
-          if (p?.phone) setCustomerPhone(p.phone);
-          if (p?.default_zone) setDeliveryZone(p.default_zone);
-          if (p?.default_landmark) setLandmark(p.default_landmark);
-        }}
-        onPrintReceipt={(ord) => handlePrintCustomerReceipt(ord)}
-      />
-
       {/* Floating Scroll Up / Down Buttons */}
-      {!cartOpen && !trackModalOpen && !flyerModalOpen && !accountModalOpen && (
+      {!cartOpen && !trackModalOpen && !flyerModalOpen && (
         <div
           className={`fixed right-3.5 sm:right-5 z-40 flex flex-col gap-2 transition-all ${
             totalCartCount > 0 ? "bottom-20 sm:bottom-6" : "bottom-5 sm:bottom-6"
