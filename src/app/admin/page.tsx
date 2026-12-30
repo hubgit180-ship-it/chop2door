@@ -237,11 +237,19 @@ function extractStoragePathFromPublicUrl(publicUrl?: string | null): string | nu
 }
 
 export default function AdminDashboard() {
-  // Simple PIN Gate State (no OTP, no reset)
+  // PIN Gate State (no OTP, no forced reset)
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
   const [checkingPin, setCheckingPin] = useState(false);
+
+  // Change PIN Modal State
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
+  const [currentPinDraft, setCurrentPinDraft] = useState("");
+  const [newPinDraft, setNewPinDraft] = useState("");
+  const [confirmPinDraft, setConfirmPinDraft] = useState("");
+  const [pinChangeError, setPinChangeError] = useState<string | null>(null);
+  const [savingPin, setSavingPin] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
     "orders" | "shopping" | "catalog" | "profit" | "reviews"
@@ -343,8 +351,55 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleSignOut = () => {
+  const handleUpdatePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinChangeError(null);
+
+    if (!/^\d{4,8}$/.test(newPinDraft.trim())) {
+      setPinChangeError("New PIN must be 4–8 digits.");
+      return;
+    }
+    if (newPinDraft.trim() !== confirmPinDraft.trim()) {
+      setPinChangeError("New PINs do not match.");
+      return;
+    }
+
+    setSavingPin(true);
+    try {
+      const res = await fetch("/api/admin/change-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPin: currentPinDraft.trim(),
+          newPin: newPinDraft.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPinChangeError(data.error || "Could not update PIN.");
+        return;
+      }
+
+      setShowChangePinModal(false);
+      setCurrentPinDraft("");
+      setNewPinDraft("");
+      setConfirmPinDraft("");
+      setAdminNotice({ type: "success", text: "Admin PIN updated." });
+    } catch {
+      setPinChangeError("Network error while updating PIN.");
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } catch {
+      // Ignore network error on lock
+    }
     setIsUnlocked(false);
+    setShowChangePinModal(false);
     setPinInput("");
     setPinError(null);
     setOrders([]);
@@ -1375,7 +1430,7 @@ export default function AdminDashboard() {
     (o) => !o.payment_confirmed && o.status !== "Cancelled"
   ).length;
 
-  // SIMPLE PIN LOGIN SCREEN
+  // PIN LOGIN SCREEN
   if (!isUnlocked) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
@@ -1474,6 +1529,17 @@ export default function AdminDashboard() {
                 className={`w-3.5 h-3.5 text-amber-400 ${refreshing ? "animate-spin" : ""}`}
               />
               Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPinChangeError(null);
+                setShowChangePinModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
+            >
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+              Change PIN
             </button>
             <button
               type="button"
@@ -2799,6 +2865,78 @@ export default function AdminDashboard() {
           </span>
         </div>
       </footer>
+
+      {/* Change PIN Modal */}
+      {showChangePinModal && (
+        <div
+          onClick={() => setShowChangePinModal(false)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleUpdatePin}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <h3 className="font-black text-sm text-emerald-950">Update Admin PIN</h3>
+              <button type="button" onClick={() => setShowChangePinModal(false)}>
+                <X className="w-4 h-4 text-stone-500" />
+              </button>
+            </div>
+
+            {pinChangeError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 font-bold rounded-xl p-2.5">
+                {pinChangeError}
+              </div>
+            )}
+
+            <input
+              type="password"
+              inputMode="numeric"
+              required
+              placeholder="Current PIN"
+              value={currentPinDraft}
+              onChange={(e) => setCurrentPinDraft(e.target.value)}
+              className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
+            />
+            <input
+              type="password"
+              inputMode="numeric"
+              required
+              placeholder="New PIN (4–8 digits)"
+              value={newPinDraft}
+              onChange={(e) => setNewPinDraft(e.target.value)}
+              className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
+            />
+            <input
+              type="password"
+              inputMode="numeric"
+              required
+              placeholder="Confirm New PIN"
+              value={confirmPinDraft}
+              onChange={(e) => setConfirmPinDraft(e.target.value)}
+              className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
+            />
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowChangePinModal(false)}
+                className="px-3 py-2 rounded-xl bg-stone-100 font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingPin}
+                className="px-4 py-2 rounded-xl bg-emerald-950 text-amber-300 font-extrabold"
+              >
+                {savingPin ? "Saving..." : "Save PIN"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Receipt / Product Photo Preview Modal */}
       {previewImageUrl && (
