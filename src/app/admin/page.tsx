@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import AdminSmsOtpLogin from "@/components/AdminSmsOtpLogin";
 import {
   LogOut,
   RefreshCw,
@@ -29,7 +28,7 @@ import {
   Camera,
   Image as ImageIcon,
   Pencil,
-  ShieldCheck,
+  Lock,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -37,7 +36,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-const DEFAULT_ADMIN_PHONE = "0506680765";
 // Place your logo inside the `public/` folder as `chop2door-logo.jpg`
 const LOGO_SRC = "/chop2door-logo.jpg";
 const PRODUCT_BUCKET = "product-images";
@@ -239,11 +237,11 @@ function extractStoragePathFromPublicUrl(publicUrl?: string | null): string | nu
 }
 
 export default function AdminDashboard() {
-  // Supabase Auth + Allowlist State
-  const [authChecking, setAuthChecking] = useState(true);
-  const [isAdminUser, setIsAdminUser] = useState(false);
-  const [signedInPhone, setSignedInPhone] = useState<string | null>(null);
-  const [notAuthorizedError, setNotAuthorizedError] = useState(false);
+  // Simple PIN Gate State (no OTP, no reset)
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [checkingPin, setCheckingPin] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
     "orders" | "shopping" | "catalog" | "profit" | "reviews"
@@ -312,55 +310,43 @@ export default function AdminDashboard() {
   const [reviewSearch, setReviewSearch] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
 
-  const checkAdminSession = async () => {
-    setAuthChecking(true);
-    setNotAuthorizedError(false);
+  const handlePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError(null);
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session?.user) {
-      setIsAdminUser(false);
-      setSignedInPhone(null);
-      setAuthChecking(false);
+    if (!pinInput.trim()) {
+      setPinError("Enter your admin PIN.");
       return;
     }
 
-    const { data: adminRow } = await supabase
-      .from("admin_users")
-      .select("user_id, phone")
-      .eq("user_id", session.user.id)
-      .maybeSingle();
+    setCheckingPin(true);
+    try {
+      const res = await fetch("/api/admin/pin-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinInput.trim() }),
+      });
 
-    if (!adminRow) {
-      setIsAdminUser(false);
-      setSignedInPhone(session.user.phone || null);
-      setNotAuthorizedError(true);
-      setAuthChecking(false);
-      return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPinError(data.error || "Incorrect PIN.");
+        setCheckingPin(false);
+        return;
+      }
+
+      setIsUnlocked(true);
+      setPinInput("");
+    } catch {
+      setPinError("Network error. Please try again.");
+    } finally {
+      setCheckingPin(false);
     }
-
-    setIsAdminUser(true);
-    setSignedInPhone(adminRow.phone || session.user.phone || null);
-    setAuthChecking(false);
   };
 
-  useEffect(() => {
-    checkAdminSession();
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      checkAdminSession();
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    setIsAdminUser(false);
-    setSignedInPhone(null);
-    setNotAuthorizedError(false);
+  const handleSignOut = () => {
+    setIsUnlocked(false);
+    setPinInput("");
+    setPinError(null);
     setOrders([]);
     setProducts([]);
     setReviews([]);
@@ -458,10 +444,10 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (isAdminUser) {
+    if (isUnlocked) {
       loadAllData();
     }
-  }, [isAdminUser]);
+  }, [isUnlocked]);
 
   const toggleOrderStatus = async (order: Order, nextStatus: string) => {
     setUpdatingOrderId(order.id);
@@ -1389,51 +1375,59 @@ export default function AdminDashboard() {
     (o) => !o.payment_confirmed && o.status !== "Cancelled"
   ).length;
 
-  // AUTH CHECKING SCREEN
-  if (authChecking) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4 text-white">
-        <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-6 h-6 text-amber-400 animate-spin" />
-          <p className="text-xs font-bold tracking-wide text-emerald-100">
-            Verifying admin session...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // SIGNED IN, BUT NOT IN admin_users ALLOWLIST
-  if (notAuthorizedError) {
+  // SIMPLE PIN LOGIN SCREEN
+  if (!isUnlocked) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl p-6 sm:p-8 text-center space-y-4">
-          <ShieldCheck className="w-10 h-10 text-red-600 mx-auto" />
-          <h1 className="text-xl font-black text-emerald-950">Not Authorized</h1>
-          <p className="text-xs text-stone-600">
-            {signedInPhone ? `The account (${signedInPhone}) ` : "This account "}
-            is not in the CHOP2DOOR admin allowlist.
-          </p>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full bg-emerald-950 hover:bg-emerald-900 text-amber-300 font-black py-3 rounded-xl text-xs"
-          >
-            Sign Out
-          </button>
-        </div>
-      </div>
-    );
-  }
+        <form
+          onSubmit={handlePinSubmit}
+          className="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6 sm:p-8 space-y-5"
+        >
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-16 h-16 rounded-full bg-white p-0.5 shadow-md ring-2 ring-amber-400/80 overflow-hidden flex items-center justify-center">
+              <img
+                src={LOGO_SRC}
+                alt="CHOP2DOOR Logo"
+                className="w-full h-full object-contain rounded-full"
+              />
+            </div>
+            <h1 className="text-xl font-black text-emerald-950">
+              CHOP<span className="text-amber-500">2</span>DOOR Admin
+            </h1>
+            <p className="text-xs text-stone-500">
+              Enter your admin PIN to open the operations desk.
+            </p>
+          </div>
 
-  // SUPABASE SMS OTP LOGIN SCREEN
-  if (!isAdminUser) {
-    return (
-      <AdminSmsOtpLogin
-        logoSrc={LOGO_SRC}
-        defaultPhone={DEFAULT_ADMIN_PHONE}
-        onVerified={checkAdminSession}
-      />
+          {pinError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded-xl p-3 text-center">
+              {pinError}
+            </div>
+          )}
+
+          <div className="relative">
+            <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="password"
+              inputMode="numeric"
+              placeholder="Enter PIN"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              autoFocus
+              className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-3 text-sm font-black tracking-widest text-stone-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={checkingPin}
+            className="w-full inline-flex items-center justify-center gap-2 bg-emerald-950 hover:bg-emerald-900 disabled:opacity-60 text-amber-300 font-black py-3.5 rounded-xl text-sm transition"
+          >
+            {checkingPin && <RefreshCw className="w-4 h-4 animate-spin" />}
+            {checkingPin ? "Checking..." : "Unlock Admin"}
+          </button>
+        </form>
+      </div>
     );
   }
 
@@ -1487,7 +1481,7 @@ export default function AdminDashboard() {
               className="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 text-xs font-black px-3 py-2 rounded-xl shadow-xs transition"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sign Out
+              Lock
             </button>
           </div>
         </div>
