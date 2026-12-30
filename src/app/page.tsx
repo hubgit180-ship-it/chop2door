@@ -864,11 +864,7 @@ export default function CustomerStorefront() {
 
     setTrackingBusy(true);
     const { data, error } = await supabase
-      .from("orders")
-      .select(
-        "order_code, customer_name, customer_phone, delivery_zone, landmark, delivery_window, subtotal_ghc, status, momo_transaction_id, payment_confirmed, created_at, items_summary"
-      )
-      .eq("order_code", code)
+      .rpc("track_order_by_code", { p_order_code: code })
       .maybeSingle();
 
     setTrackingBusy(false);
