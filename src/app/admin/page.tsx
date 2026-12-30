@@ -2,8 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import AdminSmsOtpLogin from "@/components/AdminSmsOtpLogin";
 import {
-  Unlock,
+  LogOut,
   RefreshCw,
   CheckCircle2,
   ClipboardList,
@@ -24,13 +25,11 @@ import {
   Download,
   Printer,
   TrendingUp,
-  KeyRound,
-  Smartphone,
   Star,
-  Sparkles,
   Camera,
   Image as ImageIcon,
   Pencil,
+  ShieldCheck,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -156,13 +155,6 @@ function toGhanaIntlPhone(raw: string) {
   return `233${digits}`;
 }
 
-function normalizeLocalPhone(raw: string) {
-  const digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("233") && digits.length === 12) return `0${digits.slice(3)}`;
-  if (digits.length === 9) return `0${digits}`;
-  return digits;
-}
-
 function parseVarietyPricesMap(raw: unknown): Record<string, number> {
   if (!raw) return {};
   let parsed = raw;
@@ -247,31 +239,15 @@ function extractStoragePathFromPublicUrl(publicUrl?: string | null): string | nu
 }
 
 export default function AdminDashboard() {
-  const [unlocked, setUnlocked] = useState(false);
-  const [adminPhone, setAdminPhone] = useState(DEFAULT_ADMIN_PHONE);
-  const [pinInput, setPinInput] = useState("");
-  const [pinBusy, setPinBusy] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
+  // Supabase Auth + Allowlist State
+  const [authChecking, setAuthChecking] = useState(true);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+  const [signedInPhone, setSignedInPhone] = useState<string | null>(null);
+  const [notAuthorizedError, setNotAuthorizedError] = useState(false);
 
-  const [forgotMode, setForgotMode] = useState(false);
-  const [verifyPhoneInput, setVerifyPhoneInput] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpInput, setOtpInput] = useState("");
-  const [resetNewPin, setResetNewPin] = useState("");
-  const [resetConfirmPin, setResetConfirmPin] = useState("");
-  const [otpBusy, setOtpBusy] = useState(false);
-  const [otpNotice, setOtpNotice] = useState<{ type: "error" | "success"; text: string } | null>(null);
-  const [whatsAppOtpUrl, setWhatsAppOtpUrl] = useState<string | null>(null);
-
-  const [changePinOpen, setChangePinOpen] = useState(false);
-  const [currentPinInput, setCurrentPinInput] = useState("");
-  const [newPinInput, setNewPinInput] = useState("");
-  const [confirmPinInput, setConfirmPinInput] = useState("");
-  const [editAdminPhone, setEditAdminPhone] = useState(DEFAULT_ADMIN_PHONE);
-  const [changingPin, setChangingPin] = useState(false);
-  const [changePinError, setChangePinError] = useState<string | null>(null);
-
-  const [activeTab, setActiveTab] = useState<"orders" | "shopping" | "catalog" | "profit" | "reviews">("orders");
+  const [activeTab, setActiveTab] = useState<
+    "orders" | "shopping" | "catalog" | "profit" | "reviews"
+  >("orders");
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -286,7 +262,10 @@ export default function AdminDashboard() {
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [copiedTicketId, setCopiedTicketId] = useState<number | null>(null);
-  const [adminNotice, setAdminNotice] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [adminNotice, setAdminNotice] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
 
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
@@ -332,6 +311,61 @@ export default function AdminDashboard() {
   const [reviewFilter, setReviewFilter] = useState<"all" | "visible" | "hidden">("all");
   const [reviewSearch, setReviewSearch] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
+
+  const checkAdminSession = async () => {
+    setAuthChecking(true);
+    setNotAuthorizedError(false);
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.user) {
+      setIsAdminUser(false);
+      setSignedInPhone(null);
+      setAuthChecking(false);
+      return;
+    }
+
+    const { data: adminRow } = await supabase
+      .from("admin_users")
+      .select("user_id, phone")
+      .eq("user_id", session.user.id)
+      .maybeSingle();
+
+    if (!adminRow) {
+      setIsAdminUser(false);
+      setSignedInPhone(session.user.phone || null);
+      setNotAuthorizedError(true);
+      setAuthChecking(false);
+      return;
+    }
+
+    setIsAdminUser(true);
+    setSignedInPhone(adminRow.phone || session.user.phone || null);
+    setAuthChecking(false);
+  };
+
+  useEffect(() => {
+    checkAdminSession();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      checkAdminSession();
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setIsAdminUser(false);
+    setSignedInPhone(null);
+    setNotAuthorizedError(false);
+    setOrders([]);
+    setProducts([]);
+    setReviews([]);
+    setSelectedOrderIds([]);
+  };
 
   const uploadProductPhoto = async (file: File, slugLabel: string): Promise<string> => {
     const compressedBlob = await compressMarketPhoto(file);
@@ -424,240 +458,10 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (unlocked) {
+    if (isAdminUser) {
       loadAllData();
     }
-  }, [unlocked]);
-
-  const handlePinSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinError(null);
-    setPinBusy(true);
-
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .select("admin_pin, admin_phone")
-      .eq("id", 1)
-      .maybeSingle();
-
-    setPinBusy(false);
-
-    if (error) {
-      setPinError(`Supabase error: ${error.message}`);
-      return;
-    }
-
-    const validPin = String(data?.admin_pin || "1234").trim();
-    if (!pinInput.trim() || pinInput.trim() !== validPin) {
-      setPinError("Incorrect Admin PIN.");
-      return;
-    }
-
-    const savedPhone = data?.admin_phone || DEFAULT_ADMIN_PHONE;
-    setAdminPhone(savedPhone);
-    setEditAdminPhone(savedPhone);
-    setUnlocked(true);
-    setPinInput("");
-  };
-
-  const handleRequestResetOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setOtpNotice(null);
-    setOtpBusy(true);
-
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .select("admin_phone")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (error) {
-      setOtpBusy(false);
-      setOtpNotice({ type: "error", text: `Supabase error: ${error.message}` });
-      return;
-    }
-
-    const inputLocal = normalizeLocalPhone(verifyPhoneInput.trim());
-    const savedLocal = normalizeLocalPhone(data?.admin_phone || DEFAULT_ADMIN_PHONE);
-
-    if (!inputLocal || inputLocal !== savedLocal) {
-      setOtpBusy(false);
-      setOtpNotice({
-        type: "error",
-        text: "Phone number does not match the registered admin number.",
-      });
-      return;
-    }
-
-    const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-
-    const { error: updErr } = await supabase
-      .from("admin_settings")
-      .upsert({
-        id: 1,
-        admin_phone: savedLocal,
-        reset_otp: otpCode,
-        reset_otp_expires_at: expiresAt,
-      });
-
-    setOtpBusy(false);
-
-    if (updErr) {
-      setOtpNotice({ type: "error", text: `Supabase error: ${updErr.message}` });
-      return;
-    }
-
-    const intlPhone = toGhanaIntlPhone(savedLocal);
-    const waText = encodeURIComponent(
-      `Your CHOP2DOOR Admin PIN reset OTP is *${otpCode}*. It expires in 10 minutes.`
-    );
-    const waUrl = `https://wa.me/${intlPhone}?text=${waText}`;
-
-    setWhatsAppOtpUrl(waUrl);
-    setOtpSent(true);
-    setOtpNotice({
-      type: "success",
-      text: 'OTP generated! Tap "Open WhatsApp to View OTP" below to receive it.',
-    });
-    window.open(waUrl, "_blank", "noopener,noreferrer");
-  };
-
-  const handleVerifyOtpAndResetPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setOtpNotice(null);
-
-    const cleanOtp = otpInput.trim();
-    const cleanNew = resetNewPin.trim();
-    const cleanConfirm = resetConfirmPin.trim();
-
-    if (cleanOtp.length !== 6) {
-      setOtpNotice({ type: "error", text: "Enter the 6-digit OTP code." });
-      return;
-    }
-    if (cleanNew.length < 4) {
-      setOtpNotice({ type: "error", text: "New PIN must be at least 4 characters." });
-      return;
-    }
-    if (cleanNew !== cleanConfirm) {
-      setOtpNotice({ type: "error", text: "New PIN and confirmation do not match." });
-      return;
-    }
-
-    setOtpBusy(true);
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .select("reset_otp, reset_otp_expires_at")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (error || !data) {
-      setOtpBusy(false);
-      setOtpNotice({
-        type: "error",
-        text: error ? `Supabase error: ${error.message}` : "Could not verify OTP.",
-      });
-      return;
-    }
-
-    const notExpired =
-      data.reset_otp_expires_at && new Date(data.reset_otp_expires_at).getTime() > Date.now();
-
-    if (!data.reset_otp || data.reset_otp !== cleanOtp || !notExpired) {
-      setOtpBusy(false);
-      setOtpNotice({
-        type: "error",
-        text: "Invalid or expired OTP. Request a new code.",
-      });
-      return;
-    }
-
-    const { error: saveErr } = await supabase
-      .from("admin_settings")
-      .update({
-        admin_pin: cleanNew,
-        reset_otp: null,
-        reset_otp_expires_at: null,
-      })
-      .eq("id", 1);
-
-    setOtpBusy(false);
-
-    if (saveErr) {
-      setOtpNotice({ type: "error", text: `Failed to save PIN: ${saveErr.message}` });
-      return;
-    }
-
-    setForgotMode(false);
-    setOtpSent(false);
-    setOtpInput("");
-    setResetNewPin("");
-    setResetConfirmPin("");
-    setWhatsAppOtpUrl(null);
-    setPinInput(cleanNew);
-    setPinError(null);
-    setOtpNotice({
-      type: "success",
-      text: "Admin PIN reset! You can unlock with your new PIN now.",
-    });
-  };
-
-  const handleChangePinSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setChangePinError(null);
-
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .select("admin_pin")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (error) {
-      setChangePinError(error.message);
-      return;
-    }
-
-    const currentValid = String(data?.admin_pin || "1234").trim();
-    if (currentPinInput.trim() !== currentValid) {
-      setChangePinError("Current PIN is incorrect.");
-      return;
-    }
-
-    const pinToSave = newPinInput.trim() || currentValid;
-    if (pinToSave.length < 4) {
-      setChangePinError("New PIN must be at least 4 characters.");
-      return;
-    }
-    if (newPinInput.trim() && newPinInput.trim() !== confirmPinInput.trim()) {
-      setChangePinError("New PIN and Confirm PIN do not match.");
-      return;
-    }
-
-    const cleanPhone = normalizeLocalPhone(editAdminPhone.trim()) || DEFAULT_ADMIN_PHONE;
-
-    setChangingPin(true);
-    const { error: updErr } = await supabase
-      .from("admin_settings")
-      .upsert({
-        id: 1,
-        admin_pin: pinToSave,
-        admin_phone: cleanPhone,
-      });
-
-    setChangingPin(false);
-
-    if (updErr) {
-      setChangePinError(updErr.message);
-      return;
-    }
-
-    setAdminPhone(cleanPhone);
-    setChangePinOpen(false);
-    setCurrentPinInput("");
-    setNewPinInput("");
-    setConfirmPinInput("");
-    setAdminNotice({ type: "success", text: "Admin PIN & OTP settings updated." });
-  };
+  }, [isAdminUser]);
 
   const toggleOrderStatus = async (order: Order, nextStatus: string) => {
     setUpdatingOrderId(order.id);
@@ -1585,214 +1389,51 @@ export default function AdminDashboard() {
     (o) => !o.payment_confirmed && o.status !== "Cancelled"
   ).length;
 
-  // LOCKED SCREEN
-  if (!unlocked) {
+  // AUTH CHECKING SCREEN
+  if (authChecking) {
     return (
-      <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
-        <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-amber-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 w-80 h-80 rounded-full bg-emerald-400/15 blur-3xl" />
-
-        <div className="relative bg-white/95 backdrop-blur-md border border-emerald-200/70 w-full max-w-md rounded-3xl shadow-2xl p-6 sm:p-8 space-y-5">
-          <div className="text-center space-y-2">
-            <div className="w-24 h-24 rounded-full bg-white p-1 mx-auto shadow-lg ring-4 ring-amber-400/70 overflow-hidden flex items-center justify-center">
-              <img
-                src={LOGO_SRC}
-                alt="CHOP2DOOR Cape Coast Market Delivery Logo"
-                className="w-full h-full object-contain rounded-full"
-              />
-            </div>
-            <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full">
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              <span>Cape Coast Operations Desk</span>
-            </div>
-            <h1 className="text-2xl font-black text-emerald-950 tracking-tight">
-              CHOP<span className="text-amber-500">2</span>DOOR Admin
-            </h1>
-            <p className="text-xs text-stone-600">
-              Orders, market shopping list, stock pricing, receipts &amp; profit tracking
-            </p>
-          </div>
-
-          {otpNotice && (
-            <div
-              className={`rounded-2xl p-3 text-xs font-bold border ${
-                otpNotice.type === "error"
-                  ? "bg-red-50 text-red-700 border-red-200"
-                  : "bg-emerald-50 text-emerald-900 border-emerald-300"
-              }`}
-            >
-              {otpNotice.text}
-            </div>
-          )}
-
-          {!forgotMode ? (
-            <form onSubmit={handlePinSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-extrabold text-stone-700 mb-1.5">
-                  Enter Admin PIN
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  autoFocus
-                  placeholder="••••"
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-4 py-3 text-center text-lg tracking-widest font-black bg-stone-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
-              </div>
-
-              {pinError && (
-                <p className="text-xs text-red-600 font-bold text-center">{pinError}</p>
-              )}
-
-              <button
-                type="submit"
-                disabled={pinBusy}
-                className="w-full bg-gradient-to-r from-emerald-900 to-emerald-800 hover:from-emerald-800 hover:to-emerald-700 disabled:opacity-50 text-amber-300 font-black py-3.5 rounded-xl shadow-md transition"
-              >
-                {pinBusy ? "Checking PIN..." : "Unlock Dashboard"}
-              </button>
-
-              <div className="text-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotMode(true);
-                    setPinError(null);
-                    setOtpNotice(null);
-                    setVerifyPhoneInput("");
-                    setOtpSent(false);
-                    setWhatsAppOtpUrl(null);
-                  }}
-                  className="text-xs font-extrabold text-emerald-800 hover:text-emerald-950 underline"
-                >
-                  Forgot PIN? Reset via WhatsApp OTP
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="space-y-4 text-xs">
-              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3 text-amber-950 space-y-1">
-                <p className="font-extrabold flex items-center gap-1.5">
-                  <Smartphone className="w-4 h-4 text-amber-600" />
-                  WhatsApp OTP PIN Reset
-                </p>
-                <p>
-                  Enter your registered admin phone number to send a 6-digit OTP via WhatsApp.
-                </p>
-              </div>
-
-              <form onSubmit={handleRequestResetOtp} className="space-y-3">
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Registered Admin Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="Enter phone number"
-                    value={verifyPhoneInput}
-                    onChange={(e) => setVerifyPhoneInput(e.target.value)}
-                    className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 font-bold"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={otpBusy}
-                  className="w-full bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 text-amber-300 font-extrabold py-2.5 rounded-xl transition"
-                >
-                  {otpBusy ? "Sending OTP..." : otpSent ? "Resend OTP" : "Send OTP"}
-                </button>
-              </form>
-
-              {otpSent && whatsAppOtpUrl && (
-                <a
-                  href={whatsAppOtpUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold py-2.5 px-3 rounded-xl transition"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  Open WhatsApp to View OTP
-                </a>
-              )}
-
-              {otpSent && (
-                <form
-                  onSubmit={handleVerifyOtpAndResetPin}
-                  className="space-y-3 pt-2 border-t border-stone-200"
-                >
-                  <div>
-                    <label className="block font-bold text-stone-700 mb-1">
-                      6-Digit OTP Code
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      required
-                      placeholder="123456"
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(e.target.value)}
-                      className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 text-center font-black tracking-widest text-sm"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-bold text-stone-700 mb-1">New PIN</label>
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        required
-                        placeholder="••••"
-                        value={resetNewPin}
-                        onChange={(e) => setResetNewPin(e.target.value)}
-                        className="w-full border border-stone-300 rounded-xl px-3 py-2 font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-stone-700 mb-1">Confirm PIN</label>
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        required
-                        placeholder="••••"
-                        value={resetConfirmPin}
-                        onChange={(e) => setResetConfirmPin(e.target.value)}
-                        className="w-full border border-stone-300 rounded-xl px-3 py-2 font-bold"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={otpBusy}
-                    className="w-full bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-emerald-950 font-black py-3 rounded-xl transition"
-                  >
-                    {otpBusy ? "Resetting PIN..." : "Verify OTP & Save New PIN"}
-                  </button>
-                </form>
-              )}
-
-              <div className="text-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotMode(false);
-                    setOtpNotice(null);
-                  }}
-                  className="text-xs font-bold text-stone-600 hover:text-stone-900 underline"
-                >
-                  Back to PIN Login
-                </button>
-              </div>
-            </div>
-          )}
+      <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4 text-white">
+        <div className="flex flex-col items-center gap-3">
+          <RefreshCw className="w-6 h-6 text-amber-400 animate-spin" />
+          <p className="text-xs font-bold tracking-wide text-emerald-100">
+            Verifying admin session...
+          </p>
         </div>
       </div>
+    );
+  }
+
+  // SIGNED IN, BUT NOT IN admin_users ALLOWLIST
+  if (notAuthorizedError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
+        <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl p-6 sm:p-8 text-center space-y-4">
+          <ShieldCheck className="w-10 h-10 text-red-600 mx-auto" />
+          <h1 className="text-xl font-black text-emerald-950">Not Authorized</h1>
+          <p className="text-xs text-stone-600">
+            {signedInPhone ? `The account (${signedInPhone}) ` : "This account "}
+            is not in the CHOP2DOOR admin allowlist.
+          </p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full bg-emerald-950 hover:bg-emerald-900 text-amber-300 font-black py-3 rounded-xl text-xs"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // SUPABASE SMS OTP LOGIN SCREEN
+  if (!isAdminUser) {
+    return (
+      <AdminSmsOtpLogin
+        logoSrc={LOGO_SRC}
+        defaultPhone={DEFAULT_ADMIN_PHONE}
+        onVerified={checkAdminSession}
+      />
     );
   }
 
@@ -1835,31 +1476,18 @@ export default function AdminDashboard() {
               onClick={() => loadAllData(true)}
               className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${refreshing ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-amber-400 ${refreshing ? "animate-spin" : ""}`}
+              />
               Refresh
             </button>
             <button
               type="button"
-              onClick={() => {
-                setChangePinError(null);
-                setCurrentPinInput("");
-                setNewPinInput("");
-                setConfirmPinInput("");
-                setEditAdminPhone(adminPhone);
-                setChangePinOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-amber-300 text-xs font-bold px-3 py-2 rounded-xl transition"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              Change PIN
-            </button>
-            <button
-              type="button"
-              onClick={() => setUnlocked(false)}
+              onClick={handleSignOut}
               className="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 text-xs font-black px-3 py-2 rounded-xl shadow-xs transition"
             >
-              <Unlock className="w-3.5 h-3.5" />
-              Lock
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
             </button>
           </div>
         </div>
@@ -1868,7 +1496,11 @@ export default function AdminDashboard() {
         <div className="max-w-6xl mx-auto px-4 flex gap-1.5 overflow-x-auto pb-2.5">
           {[
             { id: "orders", label: `Orders (${orders.length})`, icon: ClipboardList },
-            { id: "shopping", label: `Market List (${marketShoppingList.length})`, icon: ShoppingCart },
+            {
+              id: "shopping",
+              label: `Market List (${marketShoppingList.length})`,
+              icon: ShoppingCart,
+            },
             { id: "catalog", label: `Stock & Prices (${products.length})`, icon: Package },
             { id: "profit", label: "Profit Tracker", icon: TrendingUp },
             { id: "reviews", label: `Reviews (${reviews.length})`, icon: Star },
@@ -1974,7 +1606,9 @@ export default function AdminDashboard() {
                     <div
                       key={order.id}
                       className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs transition ${
-                        isSelected ? "border-emerald-600 ring-2 ring-emerald-500/20" : "border-stone-200"
+                        isSelected
+                          ? "border-emerald-600 ring-2 ring-emerald-500/20"
+                          : "border-stone-200"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-3">
@@ -2015,8 +1649,10 @@ export default function AdminDashboard() {
                             </div>
                             <p className="text-xs text-stone-600 mt-1">
                               <strong>{order.customer_name}</strong> • {order.customer_phone} •{" "}
-                              <span className="text-emerald-900 font-bold">{order.delivery_zone}</span> •{" "}
-                              {order.delivery_window}
+                              <span className="text-emerald-900 font-bold">
+                                {order.delivery_zone}
+                              </span>{" "}
+                              • {order.delivery_window}
                             </p>
                             {order.landmark && (
                               <p className="text-xs text-stone-500 mt-0.5">
@@ -2677,7 +2313,9 @@ export default function AdminDashboard() {
                                         {varUrl && !isVarBusy && (
                                           <button
                                             type="button"
-                                            onClick={() => handleRemoveVarietyPhoto(product, variety)}
+                                            onClick={() =>
+                                              handleRemoveVarietyPhoto(product, variety)
+                                            }
                                             className="font-bold text-amber-700 hover:underline"
                                             title="Remove variety photo only"
                                           >
@@ -2724,9 +2362,7 @@ export default function AdminDashboard() {
                           })}
                         </div>
                       ) : (
-                        <p className="text-[11px] text-stone-400">
-                          No varieties added yet.
-                        </p>
+                        <p className="text-[11px] text-stone-400">No varieties added yet.</p>
                       )}
                     </div>
 
@@ -3016,8 +2652,14 @@ export default function AdminDashboard() {
                 {(
                   [
                     { id: "all", label: `All (${reviews.length})` },
-                    { id: "visible", label: `Visible (${reviews.filter((r) => r.is_visible).length})` },
-                    { id: "hidden", label: `Hidden (${reviews.filter((r) => !r.is_visible).length})` },
+                    {
+                      id: "visible",
+                      label: `Visible (${reviews.filter((r) => r.is_visible).length})`,
+                    },
+                    {
+                      id: "hidden",
+                      label: `Hidden (${reviews.filter((r) => !r.is_visible).length})`,
+                    },
                   ] as const
                 ).map((f) => (
                   <button
@@ -3191,98 +2833,6 @@ export default function AdminDashboard() {
                 className="max-h-[68vh] w-auto rounded-xl object-contain"
               />
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Change PIN & Admin Phone Modal */}
-      {changePinOpen && (
-        <div
-          onClick={() => setChangePinOpen(false)}
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl"
-          >
-            <div className="px-4 py-3 bg-emerald-950 text-white flex items-center justify-between">
-              <span className="font-bold text-xs">Change Admin PIN &amp; OTP Number</span>
-              <button
-                type="button"
-                onClick={() => setChangePinOpen(false)}
-                className="p-1 rounded-lg hover:bg-emerald-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleChangePinSubmit} className="p-4 space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Current PIN</label>
-                <input
-                  type="password"
-                  required
-                  value={currentPinInput}
-                  onChange={(e) => setCurrentPinInput(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">
-                  New PIN (leave blank to keep current)
-                </label>
-                <input
-                  type="password"
-                  value={newPinInput}
-                  onChange={(e) => setNewPinInput(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Confirm New PIN</label>
-                <input
-                  type="password"
-                  value={confirmPinInput}
-                  onChange={(e) => setConfirmPinInput(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">
-                  Admin OTP WhatsApp Number
-                </label>
-                <input
-                  type="tel"
-                  value={editAdminPhone}
-                  onChange={(e) => setEditAdminPhone(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 font-bold"
-                />
-              </div>
-
-              {changePinError && (
-                <p className="text-red-600 font-bold">{changePinError}</p>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setChangePinOpen(false)}
-                  className="px-3 py-2 rounded-xl bg-stone-100 font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={changingPin}
-                  className="px-4 py-2 rounded-xl bg-emerald-950 text-amber-300 font-extrabold"
-                >
-                  {changingPin ? "Saving..." : "Save Settings"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
