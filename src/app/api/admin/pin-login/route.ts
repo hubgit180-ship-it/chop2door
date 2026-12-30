@@ -18,46 +18,64 @@ function signSession(payload: string) {
 }
 
 export async function POST(req: Request) {
-  const { pin } = await req.json();
-  if (!pin || typeof pin !== "string") {
-    return NextResponse.json({ error: "PIN is required." }, { status: 400 });
+  try {
+    const body = await req.json().catch(() => null);
+    const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
+
+    if (!pin) {
+      return NextResponse.json({ error: "PIN is required." }, { status: 400 });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("admin_pin_auth")
+      .select("pin_hash")
+      .eq("id", 1)
+      .single();
+
+    if (error || !data?.pin_hash) {
+      return NextResponse.json(
+        { error: "Admin PIN is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const [salt, storedHash] = data.pin_hash.split(":");
+    if (!salt || !storedHash) {
+      return NextResponse.json(
+        { error: "Invalid stored PIN hash format." },
+        { status: 500 }
+      );
+    }
+
+    const computed = hashPin(pin, salt);
+    const computedBuf = Buffer.from(computed, "hex");
+    const storedBuf = Buffer.from(storedHash, "hex");
+
+    const valid =
+      computedBuf.length === storedBuf.length &&
+      crypto.timingSafeEqual(computedBuf, storedBuf);
+
+    if (!valid) {
+      return NextResponse.json({ error: "Incorrect PIN." }, { status: 401 });
+    }
+
+    const exp = Date.now() + 1000 * 60 * 60 * 12; // 12 hours
+    const token = signSession(`admin:${exp}`);
+
+    const res = NextResponse.json({ ok: true });
+    res.cookies.set("c2d_admin_session", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+
+    return res;
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to verify PIN right now." },
+      { status: 500 }
+    );
   }
-
-  const { data, error } = await supabaseAdmin
-    .from("admin_pin_auth")
-    .select("pin_hash, must_change_pin")
-    .eq("id", 1)
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ error: "Admin PIN not configured." }, { status: 500 });
-  }
-
-  const [salt, storedHash] = data.pin_hash.split(":");
-  const computed = hashPin(pin, salt);
-  const valid =
-    storedHash &&
-    crypto.timingSafeEqual(Buffer.from(computed, "hex"), Buffer.from(storedHash, "hex"));
-
-  if (!valid) {
-    return NextResponse.json({ error: "Incorrect PIN." }, { status: 401 });
-  }
-
-  const exp = Date.now() + 1000 * 60 * 60 * 12; // 12h
-  const token = signSession(`admin:${exp}`);
-
-  const res = NextResponse.json({
-    ok: true,
-    mustChangePin: Boolean(data.must_change_pin),
-  });
-
-  res.cookies.set("c2d_admin_session", token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 12,
-  });
-
-  return res;
 }
