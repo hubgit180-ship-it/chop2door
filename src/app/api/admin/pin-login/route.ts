@@ -11,6 +11,15 @@ function hashPin(pin: string, salt: string) {
   return crypto.scryptSync(pin, salt, 64).toString("hex");
 }
 
+function verifyAgainstHash(pin: string, stored: string): boolean {
+  const [salt, storedHash] = stored.split(":");
+  if (!salt || !storedHash) return false;
+  const computed = hashPin(pin, salt);
+  const compBuf = Buffer.from(computed, "hex");
+  const storeBuf = Buffer.from(storedHash, "hex");
+  return compBuf.length === storeBuf.length && crypto.timingSafeEqual(compBuf, storeBuf);
+}
+
 function signSession(payload: string) {
   const secret = process.env.ADMIN_SESSION_SECRET!;
   const sig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
@@ -26,40 +35,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "PIN is required." }, { status: 400 });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data } = await supabaseAdmin
       .from("admin_pin_auth")
       .select("pin_hash")
       .eq("id", 1)
-      .single();
+      .maybeSingle();
 
-    if (error || !data?.pin_hash) {
+    const storedHash = data?.pin_hash || process.env.ADMIN_PIN_HASH || "";
+    if (!storedHash) {
       return NextResponse.json(
         { error: "Admin PIN is not configured." },
         { status: 500 }
       );
     }
 
-    const [salt, storedHash] = data.pin_hash.split(":");
-    if (!salt || !storedHash) {
-      return NextResponse.json(
-        { error: "Invalid stored PIN hash format." },
-        { status: 500 }
-      );
-    }
-
-    const computed = hashPin(pin, salt);
-    const computedBuf = Buffer.from(computed, "hex");
-    const storedBuf = Buffer.from(storedHash, "hex");
-
-    const valid =
-      computedBuf.length === storedBuf.length &&
-      crypto.timingSafeEqual(computedBuf, storedBuf);
-
-    if (!valid) {
+    if (!verifyAgainstHash(pin, storedHash)) {
       return NextResponse.json({ error: "Incorrect PIN." }, { status: 401 });
     }
 
-    const exp = Date.now() + 1000 * 60 * 60 * 12; // 12 hours
+    const exp = Date.now() + 1000 * 60 * 60 * 12;
     const token = signSession(`admin:${exp}`);
 
     const res = NextResponse.json({ ok: true });
