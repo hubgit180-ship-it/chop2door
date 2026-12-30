@@ -7,19 +7,6 @@ const supabaseAdmin = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-function hashPin(pin: string, salt: string) {
-  return crypto.scryptSync(pin, salt, 64).toString("hex");
-}
-
-function verifyAgainstHash(pin: string, stored: string): boolean {
-  const [salt, storedHash] = stored.split(":");
-  if (!salt || !storedHash) return false;
-  const computed = hashPin(pin, salt);
-  const compBuf = Buffer.from(computed, "hex");
-  const storeBuf = Buffer.from(storedHash, "hex");
-  return compBuf.length === storeBuf.length && crypto.timingSafeEqual(compBuf, storeBuf);
-}
-
 function signSession(payload: string) {
   const secret = process.env.ADMIN_SESSION_SECRET!;
   const sig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
@@ -35,25 +22,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "PIN is required." }, { status: 400 });
     }
 
-    const { data } = await supabaseAdmin
-      .from("admin_pin_auth")
-      .select("pin_hash")
-      .eq("id", 1)
-      .maybeSingle();
+    const { data: isValid, error } = await supabaseAdmin.rpc(
+      "verify_admin_pin",
+      { input_pin: pin }
+    );
 
-    const storedHash = data?.pin_hash || process.env.ADMIN_PIN_HASH || "";
-    if (!storedHash) {
+    if (error) {
       return NextResponse.json(
-        { error: "Admin PIN is not configured." },
+        { error: "Unable to verify PIN right now." },
         { status: 500 }
       );
     }
 
-    if (!verifyAgainstHash(pin, storedHash)) {
+    if (!isValid) {
       return NextResponse.json({ error: "Incorrect PIN." }, { status: 401 });
     }
 
-    const exp = Date.now() + 1000 * 60 * 60 * 12;
+    const exp = Date.now() + 1000 * 60 * 60 * 12; // 12 hours
     const token = signSession(`admin:${exp}`);
 
     const res = NextResponse.json({ ok: true });
