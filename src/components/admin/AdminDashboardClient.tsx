@@ -36,7 +36,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-// Place your logo inside the `public/` folder as `chop2door-logo.jpg`
 const LOGO_SRC = "/chop2door-logo.jpg";
 const PRODUCT_BUCKET = "product-images";
 
@@ -241,13 +240,11 @@ export default function AdminDashboardClient({
 }: {
   initialUnlocked?: boolean;
 }) {
-  // PIN Gate State (hydrated from server-side c2d_admin_session check)
   const [isUnlocked, setIsUnlocked] = useState(initialUnlocked);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
   const [checkingPin, setCheckingPin] = useState(false);
 
-  // Change PIN Modal State
   const [showChangePinModal, setShowChangePinModal] = useState(false);
   const [currentPinDraft, setCurrentPinDraft] = useState("");
   const [newPinDraft, setNewPinDraft] = useState("");
@@ -291,7 +288,6 @@ export default function AdminDashboardClient({
   const [uploadingVarietyKey, setUploadingVarietyKey] = useState<string | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
 
-  // Variety edit / add / delete state
   const [editingVarietyKey, setEditingVarietyKey] = useState<string | null>(null);
   const [editingVarietyName, setEditingVarietyName] = useState("");
   const [addingVarietyProductId, setAddingVarietyProductId] = useState<number | null>(null);
@@ -1451,7 +1447,6 @@ export default function AdminDashboardClient({
     (o) => !o.payment_confirmed && o.status !== "Cancelled"
   ).length;
 
-  // PIN LOGIN SCREEN
   if (!isUnlocked) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
@@ -1509,12 +1504,10 @@ export default function AdminDashboardClient({
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col">
-      {/* Top Operations Ticker */}
       <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-emerald-950 text-[11px] sm:text-xs font-extrabold py-1.5 px-3 text-center tracking-wide print:hidden">
         <span>⚡ CHOP2DOOR Operations Desk • Daily Deliveries: 10:00 AM – 7:00 PM</span>
       </div>
 
-      {/* Header */}
       <header className="sticky top-0 z-30 bg-emerald-950/95 backdrop-blur-md text-white border-b border-emerald-800/80 shadow-lg print:hidden">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1573,7 +1566,6 @@ export default function AdminDashboardClient({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="max-w-6xl mx-auto px-4 flex gap-1.5 overflow-x-auto pb-2.5">
           {[
             { id: "orders", label: `Orders (${orders.length})`, icon: ClipboardList },
@@ -1628,7 +1620,6 @@ export default function AdminDashboardClient({
             Loading operations data...
           </div>
         ) : activeTab === "orders" ? (
-          /* ================= ORDERS TAB ================= */
           <section className="space-y-4">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1756,7 +1747,6 @@ export default function AdminDashboardClient({
                         </div>
                       </div>
 
-                      {/* Items */}
                       <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-3 space-y-1 text-xs">
                         {(order.items_summary || []).map((item, idx) => (
                           <div key={idx} className="flex justify-between gap-2">
@@ -1775,7 +1765,6 @@ export default function AdminDashboardClient({
                         ))}
                       </div>
 
-                      {/* MoMo & GPS row */}
                       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
                           {order.momo_transaction_id && (
@@ -1883,7 +1872,6 @@ export default function AdminDashboardClient({
             )}
           </section>
         ) : activeTab === "shopping" ? (
-          /* ================= AGGREGATED MARKET SHOPPING LIST TAB ================= */
           <section className="bg-white border border-stone-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
               <div>
@@ -1970,7 +1958,6 @@ export default function AdminDashboardClient({
             )}
           </section>
         ) : activeTab === "catalog" ? (
-          /* ================= CATALOG & PRICING TAB ================= */
           <section className="space-y-4">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
               <div className="relative w-full sm:w-72">
@@ -2056,7 +2043,6 @@ export default function AdminDashboardClient({
                   className="w-full border border-stone-300 rounded-xl px-3 py-2"
                 />
 
-                {/* Optional Default Market Photo Upload */}
                 <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -2224,7 +2210,6 @@ export default function AdminDashboardClient({
                       </div>
                     </div>
 
-                    {/* Varieties: Edit, Delete, Add, Photos & Individual Prices */}
                     <div className="pt-2.5 border-t border-stone-100 space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-extrabold text-stone-700">
@@ -2543,7 +2528,6 @@ export default function AdminDashboardClient({
             </div>
           </section>
         ) : activeTab === "profit" ? (
-          /* ================= PROFIT TRACKER TAB ================= */
           <section className="space-y-4">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs print:hidden">
               <div className="flex items-center gap-1.5">
@@ -2589,7 +2573,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Summary Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
                 <p className="text-[11px] font-bold text-stone-500 uppercase">Gross Collected</p>
@@ -2623,7 +2606,6 @@ export default function AdminDashboardClient({
               </div>
             </div>
 
-            {/* Per-Order Expense Breakdown */}
             <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
@@ -2728,7 +2710,6 @@ export default function AdminDashboardClient({
             </div>
           </section>
         ) : (
-          /* ================= CUSTOMER REVIEWS TAB ================= */
           <section className="space-y-4">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-1.5">
@@ -2862,7 +2843,6 @@ export default function AdminDashboardClient({
         )}
       </main>
 
-      {/* Admin Footer Matching Customer Page */}
       <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-900 mt-12 print:hidden">
         <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-center sm:text-left">
@@ -2889,7 +2869,6 @@ export default function AdminDashboardClient({
         </div>
       </footer>
 
-      {/* Change PIN Modal */}
       {showChangePinModal && (
         <div
           onClick={() => setShowChangePinModal(false)}
@@ -2960,7 +2939,6 @@ export default function AdminDashboardClient({
         </div>
       )}
 
-      {/* Receipt / Product Photo Preview Modal */}
       {previewImageUrl && (
         <div
           onClick={() => setPreviewImageUrl(null)}
@@ -2993,4 +2971,3 @@ export default function AdminDashboardClient({
     </div>
   );
 }
-```[cite: 2, 5]
