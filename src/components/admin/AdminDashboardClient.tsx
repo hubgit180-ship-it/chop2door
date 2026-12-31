@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import {
   LogOut,
@@ -322,6 +322,17 @@ export default function AdminDashboardClient({
   const [reviewSearch, setReviewSearch] = useState("");
   const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
 
+  const newProdPhotoPreviewRef = useRef<string | null>(null);
+  newProdPhotoPreviewRef.current = newProdPhotoPreview;
+
+  useEffect(() => {
+    return () => {
+      if (newProdPhotoPreviewRef.current) {
+        URL.revokeObjectURL(newProdPhotoPreviewRef.current);
+      }
+    };
+  }, []);
+
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinError(null);
@@ -442,7 +453,7 @@ export default function AdminDashboardClient({
     return data.publicUrl;
   };
 
-  const loadAllData = async (silent = false) => {
+  const loadAllData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
@@ -506,13 +517,13 @@ export default function AdminDashboardClient({
 
     setLoading(false);
     setRefreshing(false);
-  };
+  }, []);
 
   useEffect(() => {
     if (isUnlocked) {
-      loadAllData();
+      void loadAllData();
     }
-  }, [isUnlocked]);
+  }, [isUnlocked, loadAllData]);
 
   const toggleOrderStatus = async (order: Order, nextStatus: string) => {
     setUpdatingOrderId(order.id);
@@ -1532,7 +1543,7 @@ export default function AdminDashboardClient({
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => loadAllData(true)}
+              onClick={() => void loadAllData(true)}
               className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-emerald-100 text-xs font-bold px-3 py-2 rounded-xl transition"
             >
               <RefreshCw
@@ -2169,7 +2180,7 @@ export default function AdminDashboardClient({
                                 disabled={isPhotoBusy}
                                 onChange={(e) => {
                                   const f = e.target.files?.[0];
-                                  if (f) handleUploadOrReplaceProductPhoto(product, f);
+                                  if (f) void handleUploadOrReplaceProductPhoto(product, f);
                                   e.target.value = "";
                                 }}
                                 className="hidden"
@@ -2178,7 +2189,7 @@ export default function AdminDashboardClient({
                             {product.image_url && !isPhotoBusy && (
                               <button
                                 type="button"
-                                onClick={() => handleRemoveProductPhoto(product)}
+                                onClick={() => void handleRemoveProductPhoto(product)}
                                 className="text-[11px] font-bold text-red-600 hover:underline"
                               >
                                 Remove
@@ -2192,7 +2203,7 @@ export default function AdminDashboardClient({
                         <button
                           type="button"
                           disabled={savingProductId === product.id}
-                          onClick={() => handleToggleStock(product)}
+                          onClick={() => void handleToggleStock(product)}
                           className={`text-xs font-extrabold px-3 py-1 rounded-full ${
                             product.in_stock
                               ? "bg-emerald-100 text-emerald-900"
@@ -2204,7 +2215,7 @@ export default function AdminDashboardClient({
                         <button
                           type="button"
                           disabled={deletingProductId === product.id}
-                          onClick={() => handleDeleteProduct(product)}
+                          onClick={() => void handleDeleteProduct(product)}
                           className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
                           title="Delete Foodstuff"
                         >
@@ -2252,7 +2263,7 @@ export default function AdminDashboardClient({
                           <button
                             type="button"
                             disabled={isVarietyBusy}
-                            onClick={() => handleAddVariety(product)}
+                            onClick={() => void handleAddVariety(product)}
                             className="bg-emerald-900 text-amber-300 font-bold px-2.5 py-1.5 rounded-lg"
                           >
                             Add
@@ -2331,7 +2342,7 @@ export default function AdminDashboardClient({
                                         <button
                                           type="button"
                                           disabled={isVarietyBusy}
-                                          onClick={() => handleRenameVariety(product, variety)}
+                                          onClick={() => void handleRenameVariety(product, variety)}
                                           className="font-bold text-emerald-800 hover:underline"
                                           title="Save variety name"
                                         >
@@ -2374,7 +2385,9 @@ export default function AdminDashboardClient({
                                             disabled={isVarBusy}
                                             onChange={(e) => {
                                               const f = e.target.files?.[0];
-                                              if (f) handleUploadVarietyPhoto(product, variety, f);
+                                              if (f) {
+                                                void handleUploadVarietyPhoto(product, variety, f);
+                                              }
                                               e.target.value = "";
                                             }}
                                             className="hidden"
@@ -2384,7 +2397,7 @@ export default function AdminDashboardClient({
                                           <button
                                             type="button"
                                             onClick={() =>
-                                              handleRemoveVarietyPhoto(product, variety)
+                                              void handleRemoveVarietyPhoto(product, variety)
                                             }
                                             className="font-bold text-amber-700 hover:underline"
                                             title="Remove variety photo only"
@@ -2395,7 +2408,7 @@ export default function AdminDashboardClient({
                                         <button
                                           type="button"
                                           disabled={isVarietyBusy}
-                                          onClick={() => handleDeleteVariety(product, variety)}
+                                          onClick={() => void handleDeleteVariety(product, variety)}
                                           className="p-1 text-red-600 hover:bg-red-50 rounded"
                                           title={`Delete variety ${variety}`}
                                         >
@@ -2456,7 +2469,7 @@ export default function AdminDashboardClient({
                             />
                             <button
                               type="button"
-                              onClick={() => handleDeleteVariant(v.id)}
+                              onClick={() => void handleDeleteVariant(v.id)}
                               className="p-1 text-stone-400 hover:text-red-600"
                               title="Remove unit"
                             >
@@ -2485,7 +2498,7 @@ export default function AdminDashboardClient({
                           />
                           <button
                             type="button"
-                            onClick={() => handleAddVariant(product.id)}
+                            onClick={() => void handleAddVariant(product.id)}
                             className="bg-emerald-900 text-amber-300 font-bold px-2.5 py-1 rounded-lg"
                           >
                             Add
@@ -2517,7 +2530,7 @@ export default function AdminDashboardClient({
                       <button
                         type="button"
                         disabled={savingProductId === product.id}
-                        onClick={() => handleSaveProductPrices(product)}
+                        onClick={() => void handleSaveProductPrices(product)}
                         className="inline-flex items-center gap-1.5 bg-emerald-950 hover:bg-emerald-900 text-amber-300 text-xs font-extrabold px-3.5 py-2 rounded-xl"
                       >
                         <Save className="w-3.5 h-3.5" />
@@ -2700,7 +2713,7 @@ export default function AdminDashboardClient({
                             <button
                               type="button"
                               disabled={savingExpenseId === o.id}
-                              onClick={() => handleSaveOrderExpenses(o)}
+                              onClick={() => void handleSaveOrderExpenses(o)}
                               className="bg-emerald-950 hover:bg-emerald-900 text-amber-300 font-bold px-2.5 py-1 rounded-lg"
                             >
                               {savingExpenseId === o.id ? "..." : "Save"}
@@ -2815,7 +2828,7 @@ export default function AdminDashboardClient({
                       <button
                         type="button"
                         disabled={busyReviewId === rev.id}
-                        onClick={() => handleToggleReviewVisibility(rev)}
+                        onClick={() => void handleToggleReviewVisibility(rev)}
                         className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold px-3 py-1.5 rounded-xl"
                       >
                         {rev.is_visible ? (
@@ -2834,7 +2847,7 @@ export default function AdminDashboardClient({
                       <button
                         type="button"
                         disabled={busyReviewId === rev.id}
-                        onClick={() => handleDeleteReview(rev)}
+                        onClick={() => void handleDeleteReview(rev)}
                         className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 font-bold px-3 py-1.5 rounded-xl"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2980,6 +2993,4 @@ export default function AdminDashboardClient({
     </div>
   );
 }
-```[cite: 2]
-
-One detail to double-check on the Change PIN modal inputs: switching `inputMode="numeric"` off (as done above) lets you use 6+ character alphanumeric PINs if your backend allows them; if you only use digits, keep `inputMode="numeric"` and use a 6+ digit PIN[cite: 2].
+```[cite: 2, 5]
